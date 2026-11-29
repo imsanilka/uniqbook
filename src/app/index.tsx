@@ -1,5 +1,7 @@
 
 import type { Href } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { verifyAdminRole } from '@/features/admin/admin-service';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -42,6 +44,16 @@ const destinations = [
 }[];
 
 export default function HomeScreen() {
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void verifyAdminRole()
+      .then((allowed) => { if (active) setIsAdmin(allowed); })
+      .catch(() => { if (active) setIsAdmin(false); });
+    return () => { active = false; };
+  }, []);
+
   return (
     <NavigationScreen home>
       <View style={styles.hero}>
@@ -85,6 +97,14 @@ export default function HomeScreen() {
           {...destination}
         />
       ))}
+
+      {isAdmin ? (
+        <NavigationCard
+          href="/admin"
+          title="Admin Dashboard"
+          description="Manage requests, teams and service analytics."
+        />
+      ) : null}
 
       <View style={styles.accountSection}>
         <SignOutButton />

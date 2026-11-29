@@ -1,7 +1,8 @@
 
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, type Auth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 
 import { initializeFirebaseAuth } from './firebase-auth';
 
@@ -34,6 +35,36 @@ export function getFirebaseAuth(): Auth {
   return auth;
 }
 
+let firestoreEmulatorConnected = false;
+let functionsEmulatorConnected = false;
+
+function parseEmulatorAddress(value: string, defaultPort: number) {
+  const [host, portText] = value.split(':');
+  const port = portText ? Number(portText) : defaultPort;
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid emulator address: ${value}`);
+  }
+  return { host, port };
+}
+
 export function getFirebaseDb() {
-  return getFirestore(getFirebaseAuth().app);
+  const db = getFirestore(getFirebaseAuth().app);
+  const emulatorAddress = process.env.EXPO_PUBLIC_FIRESTORE_EMULATOR_HOST?.trim();
+  if (__DEV__ && emulatorAddress && !firestoreEmulatorConnected) {
+    const { host, port } = parseEmulatorAddress(emulatorAddress, 8080);
+    connectFirestoreEmulator(db, host, port);
+    firestoreEmulatorConnected = true;
+  }
+  return db;
+}
+
+export function getFirebaseFunctions() {
+  const functions = getFunctions(getFirebaseAuth().app);
+  const emulatorAddress = process.env.EXPO_PUBLIC_FIREBASE_FUNCTIONS_EMULATOR_HOST?.trim();
+  if (__DEV__ && emulatorAddress && !functionsEmulatorConnected) {
+    const { host, port } = parseEmulatorAddress(emulatorAddress, 5001);
+    connectFunctionsEmulator(functions, host, port);
+    functionsEmulatorConnected = true;
+  }
+  return functions;
 }

@@ -1,31 +1,36 @@
-export type RequestStatus =
-  | "Submitted"
-  | "Assigned"
-  | "In Progress"
-  | "Resolved";
-
-export type RequestCategory =
-  | "Academic"
-  | "IT Support"
-  | "Facilities"
-  | "Administration"
-  | "Other";
+export type RequestStatus = "Submitted" | "Assigned" | "In Progress" | "Resolved";
+export type RequestCategory = "Academic" | "IT Support" | "Facilities" | "Administration" | "Other";
 
 export interface AdminRequest {
   id: string;
   title: string;
   description: string;
-  category: RequestCategory;
-  status: RequestStatus;
+  category: string;
+  requestType: string;
+  status: string;
   assignedTeamId: string | null;
   anonymous: boolean;
-  createdAt: string;
+  createdAt: number | null;
+  updatedAt: number | null;
 }
 
-export interface AdminAnalytics {
+export interface AdminTeam {
+  id: string;
+  name: string;
+  requestCount: number;
+}
+
+export interface AdminDashboardData {
   totalRequests: number;
-  submitted: number;
-  assigned: number;
-  inProgress: number;
-  resolved: number;
+  statuses: Record<RequestStatus, number>;
+  categories: Record<RequestCategory, number>;
+  teams: AdminTeam[];
+}
+
+export interface AdminRequestHistory {
+  id: string;
+  previousStatus: string | null;
+  newStatus: string | null;
+  assignedTeamId: string | null;
+  createdAt: number | null;
 }

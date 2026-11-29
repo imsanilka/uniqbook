@@ -1,444 +1,108 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import {
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
-} from "react-native";
 
-import { mockAnalytics, mockRequests } from "@/features/admin/mock-data";
+import { getAdminDashboard, getAdminRequests } from "@/features/admin/admin-service";
+import type { AdminDashboardData, AdminRequest } from "@/features/admin/admin-types";
+
+const statuses = ["All", "Submitted", "Assigned", "In Progress", "Resolved"];
+const categories = ["All", "Academic", "IT Support", "Facilities", "Administration", "Other"];
 
 export default function AdminDashboardScreen() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [categoryFilter, setCategoryFilter] = useState("All");
   const router = useRouter();
-  const analytics = mockAnalytics;
+  const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
+  const [requests, setRequests] = useState<AdminRequest[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("All");
+  const [category, setCategory] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const stats = [
-    { label: "Total Requests", value: analytics.totalRequests },
-    { label: "Submitted", value: analytics.submitted },
-    { label: "Assigned", value: analytics.assigned },
-    { label: "In Progress", value: analytics.inProgress },
-    { label: "Resolved", value: analytics.resolved },
-  ];
+  const load = useCallback(async () => {
+    try {
+      const [summary, list] = await Promise.all([
+        getAdminDashboard(),
+        getAdminRequests({ search, status, category }),
+      ]);
+      setError("");
+      setDashboard(summary);
+      setRequests(list.requests);
+      setHasMore(list.hasMore);
+    } catch (err) {
+      console.error(err);
+      setError("Unable to load admin data. Check administrator access and Firebase Functions.");
+    } finally {
+      setLoading(false);
+    }
+  }, [search, status, category]);
+
+  useEffect(() => {
+    let active = true;
+    // Start the async request after the effect has completed its synchronous phase.
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  const stats = useMemo(() => [
+    ["Total Requests", dashboard?.totalRequests ?? 0],
+    ["Submitted", dashboard?.statuses.Submitted ?? 0],
+    ["Assigned", dashboard?.statuses.Assigned ?? 0],
+    ["In Progress", dashboard?.statuses["In Progress"] ?? 0],
+    ["Resolved", dashboard?.statuses.Resolved ?? 0],
+  ], [dashboard]);
+
+  if (loading && !dashboard) {
+    return <View style={styles.center}><ActivityIndicator size="large" color="#0D5664" /><Text style={styles.muted}>Loading admin dashboard...</Text></View>;
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.eyebrow}>ADMINISTRATION</Text>
       <Text style={styles.title}>Admin Dashboard</Text>
-      <Text style={styles.subtitle}>
-        Overview of student requests and their current status.
-      </Text>
-
-      <View style={styles.notice}>
-        <Text style={styles.noticeText}>
-          Development Preview · Using mock data only
-        </Text>
-      </View>
+      <Text style={styles.subtitle}>Current request and team statistics.</Text>
+      {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => { setLoading(true); void load(); }}><Text style={styles.retry}>Retry</Text></Pressable></View> : null}
 
       <View style={styles.statsGrid}>
-        {stats.map((item) => (
-          <View key={item.label} style={styles.statCard}>
-            <Text style={styles.statValue}>{item.value}</Text>
-            <Text style={styles.statLabel}>{item.label}</Text>
-          </View>
-        ))}
+        {stats.map(([label, value]) => <View key={String(label)} style={styles.statCard}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>)}
       </View>
-      <Text style={styles.sectionTitle}>Request Status Overview</Text>
 
-      <View style={styles.chartCard}>
-        {[
-          { label: "Submitted", value: analytics.submitted },
-          { label: "Assigned", value: analytics.assigned },
-          { label: "In Progress", value: analytics.inProgress },
-          { label: "Resolved", value: analytics.resolved },
-        ].map((item) => (
-          <View key={item.label} style={styles.chartItem}>
-            <View style={styles.chartHeader}>
-              <Text style={styles.chartLabel}>{item.label}</Text>
-              <Text style={styles.chartValue}>{item.value}</Text>
-            </View>
-
-            <View style={styles.barBackground}>
-              <View
-                style={[
-                  styles.barFill,
-                  {
-                    width: `${
-                      analytics.totalRequests > 0
-                        ? (item.value / analytics.totalRequests) * 100
-                        : 0
-                    }%`,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-        ))}
-      </View>
       <Text style={styles.sectionTitle}>Category Analytics</Text>
-
-      <View style={styles.chartCard}>
-        {(
-          [
-            "Academic",
-            "IT Support",
-            "Facilities",
-            "Administration",
-            "Other",
-          ] as const
-        ).map((category) => {
-          const count = mockRequests.filter(
-            (request) => request.category === category,
-          ).length;
-
-          return (
-            <View key={category} style={styles.chartItem}>
-              <View style={styles.chartHeader}>
-                <Text style={styles.chartLabel}>{category}</Text>
-                <Text style={styles.chartValue}>{count}</Text>
-              </View>
-
-              <View style={styles.barBackground}>
-                <View
-                  style={[
-                    styles.barFill,
-                    {
-                      width: `${
-                        mockRequests.length > 0
-                          ? (count / mockRequests.length) * 100
-                          : 0
-                      }%`,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          );
+      <View style={styles.card}>
+        {categories.slice(1).map((item) => {
+          const count = dashboard?.categories[item as keyof AdminDashboardData["categories"]] ?? 0;
+          const total = dashboard?.totalRequests ?? 0;
+          return <View key={item} style={styles.chartItem}><View style={styles.chartHeader}><Text style={styles.chartLabel}>{item}</Text><Text style={styles.chartValue}>{count}</Text></View><View style={styles.barBackground}><View style={[styles.barFill, { width: `${total ? count / total * 100 : 0}%` }]} /></View></View>;
         })}
       </View>
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search by request ID or title..."
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        autoCapitalize="none"
-      />
-      <Text style={styles.sectionTitle}>Filter by Category</Text>
 
-      <View style={styles.filterContainer}>
-        {[
-          "All",
-          "Academic",
-          "IT Support",
-          "Facilities",
-          "Administration",
-          "Other",
-        ].map((category) => (
-          <Pressable
-            key={category}
-            onPress={() => setCategoryFilter(category)}
-            style={[
-              styles.filterButton,
-              categoryFilter === category && styles.activeFilterButton,
-            ]}
-          >
-            <Text
-              style={[
-                styles.filterButtonText,
-                categoryFilter === category && styles.activeFilterButtonText,
-              ]}
-            >
-              {category}
-            </Text>
-          </Pressable>
-        ))}
+      <Text style={styles.sectionTitle}>Team Performance</Text>
+      <View style={styles.card}>
+        {(dashboard?.teams ?? []).length ? dashboard!.teams.map((team) => <View key={team.id} style={styles.teamRow}><Text style={styles.chartLabel}>{team.name}</Text><Text style={styles.chartValue}>{team.requestCount} requests</Text></View>) : <Text style={styles.muted}>No active teams configured.</Text>}
       </View>
 
-      <Text style={styles.sectionTitle}>Filter by Status</Text>
+      <Text style={styles.sectionTitle}>Request Management</Text>
+      <TextInput style={styles.search} placeholder="Search request ID or title" placeholderTextColor="#82919a" value={search} onChangeText={setSearch} autoCapitalize="none" />
+      <Text style={styles.filterHeading}>Status</Text>
+      <View style={styles.filters}>{statuses.map((item) => <Pressable key={item} onPress={() => setStatus(item)} style={[styles.filter, status === item && styles.activeFilter]}><Text style={[styles.filterText, status === item && styles.activeFilterText]}>{item}</Text></Pressable>)}</View>
+      <Text style={styles.filterHeading}>Category</Text>
+      <View style={styles.filters}>{categories.map((item) => <Pressable key={item} onPress={() => setCategory(item)} style={[styles.filter, category === item && styles.activeFilter]}><Text style={[styles.filterText, category === item && styles.activeFilterText]}>{item}</Text></Pressable>)}</View>
 
-      <View style={styles.filterContainer}>
-        {["All", "Submitted", "Assigned", "In Progress", "Resolved"].map(
-          (status) => (
-            <Pressable
-              key={status}
-              onPress={() => setStatusFilter(status)}
-              style={[
-                styles.filterButton,
-                statusFilter === status && styles.activeFilterButton,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.filterButtonText,
-                  statusFilter === status && styles.activeFilterButtonText,
-                ]}
-              >
-                {status}
-              </Text>
-            </Pressable>
-          ),
-        )}
-      </View>
-      <Text style={styles.sectionTitle}>Recent Requests</Text>
-      {mockRequests.filter((request) => {
-        const query = searchQuery.toLowerCase().trim();
-
-        const matchesSearch =
-          request.id.toLowerCase().includes(query) ||
-          request.title.toLowerCase().includes(query);
-
-        const matchesStatus =
-          statusFilter === "All" || request.status === statusFilter;
-
-        const matchesCategory =
-          categoryFilter === "All" || request.category === categoryFilter;
-
-        return matchesSearch && matchesStatus && matchesCategory;
-      }).length === 0 ? (
-        <View style={styles.requestCard}>
-          <Text style={styles.description}>No requests found.</Text>
-        </View>
-      ) : (
-        mockRequests
-          .filter((request) => {
-            const query = searchQuery.toLowerCase().trim();
-
-            const matchesSearch =
-              request.id.toLowerCase().includes(query) ||
-              request.title.toLowerCase().includes(query);
-
-            const matchesStatus =
-              statusFilter === "All" || request.status === statusFilter;
-
-            const matchesCategory =
-              categoryFilter === "All" || request.category === categoryFilter;
-
-            return matchesSearch && matchesStatus && matchesCategory;
-          })
-          .map((request) => (
-            <Pressable
-              key={request.id}
-              style={styles.requestCard}
-              onPress={() => router.push(`/admin/${request.id}`)}
-            >
-              <View style={styles.requestHeader}>
-                <Text style={styles.requestId}>{request.id}</Text>
-                <Text style={styles.status}>{request.status}</Text>
-              </View>
-
-              <Text style={styles.requestTitle}>{request.title}</Text>
-              <Text style={styles.description}>{request.description}</Text>
-
-              <View style={styles.metaRow}>
-                <Text style={styles.meta}>Category: {request.category}</Text>
-                <Text style={styles.meta}>
-                  {request.anonymous ? "Anonymous" : "Identified"}
-                </Text>
-              </View>
-
-              <View style={styles.metaRow}>
-                <Text style={styles.meta}>
-                  Team: {request.assignedTeamId ?? "Unassigned"}
-                </Text>
-                <Text style={styles.date}>{request.createdAt}</Text>
-              </View>
-            </Pressable>
-          ))
-      )}
+      {hasMore ? <Text style={styles.muted}>Showing a limited recent request set. Further pagination is needed for a larger archive.</Text> : null}
+      {requests.length ? requests.map((request) => <Pressable key={request.id} style={styles.requestCard} onPress={() => router.push(`/admin/${request.id}`)}><View style={styles.requestHeader}><Text style={styles.requestId}>{request.id}</Text><Text style={styles.status}>{request.status}</Text></View><Text style={styles.requestTitle}>{request.title}</Text><Text style={styles.description}>{request.description}</Text><View style={styles.teamRow}><Text style={styles.meta}>{request.category}</Text><Text style={styles.meta}>{request.anonymous ? "Anonymous" : "Identified"}</Text></View><Text style={styles.meta}>Team: {dashboard?.teams.find((team) => team.id === request.assignedTeamId)?.name ?? "Unassigned"}</Text></Pressable>) : <View style={styles.card}><Text style={styles.muted}>No requests match these filters.</Text></View>}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F4F8F9",
-  },
-  content: {
-    padding: 20,
-    paddingTop: 40,
-    paddingBottom: 50,
-  },
-  eyebrow: {
-    color: "#0D5664",
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 2,
-  },
-  title: {
-    color: "#041A29",
-    fontSize: 30,
-    fontWeight: "800",
-    marginTop: 8,
-  },
-  subtitle: {
-    color: "#64748B",
-    fontSize: 14,
-    marginTop: 8,
-    lineHeight: 21,
-  },
-  notice: {
-    backgroundColor: "#FFF3E8",
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 22,
-  },
-  noticeText: {
-    color: "#A34F20",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  sectionTitle: {
-    color: "#041A29",
-    fontSize: 19,
-    fontWeight: "700",
-    marginTop: 28,
-    marginBottom: 14,
-  },
-  statsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  statCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    padding: 16,
-    width: "47%",
-    minHeight: 100,
-    justifyContent: "center",
-  },
-  statValue: {
-    color: "#0D5664",
-    fontSize: 28,
-    fontWeight: "800",
-  },
-  statLabel: {
-    color: "#64748B",
-    fontSize: 12,
-    marginTop: 5,
-  },
-  requestCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
-  },
-  requestHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  requestId: {
-    color: "#0D5664",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  status: {
-    color: "#A34F20",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  requestTitle: {
-    color: "#041A29",
-    fontSize: 16,
-    fontWeight: "700",
-    marginTop: 12,
-  },
-  description: {
-    color: "#64748B",
-    fontSize: 13,
-    marginTop: 6,
-    lineHeight: 19,
-  },
-  metaRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 14,
-  },
-  meta: {
-    color: "#0D5664",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  date: {
-    color: "#94A3B8",
-    fontSize: 11,
-    marginTop: 12,
-  },
-  chartCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    padding: 18,
-    gap: 20,
-  },
-  chartItem: {
-    gap: 9,
-  },
-  chartHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  chartLabel: {
-    color: "#041A29",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  chartValue: {
-    color: "#0D5664",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  barBackground: {
-    height: 10,
-    backgroundColor: "#EAF2F4",
-    borderRadius: 10,
-    overflow: "hidden",
-  },
-  barFill: {
-    height: "100%",
-    backgroundColor: "#0D5664",
-    borderRadius: 10,
-  },
-  searchInput: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#D5E1E5",
-    padding: 14,
-    fontSize: 14,
-    marginBottom: 16,
-    color: "#041A29",
-  },
-  filterContainer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 16,
-  },
-  filterButton: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D5E1E5",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  activeFilterButton: {
-    backgroundColor: "#0D5664",
-    borderColor: "#0D5664",
-  },
-  filterButtonText: {
-    color: "#041A29",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  activeFilterButtonText: {
-    color: "#FFFFFF",
-  },
+  container: { flex: 1, backgroundColor: "#F4F8F9" }, content: { padding: 20, paddingTop: 36, paddingBottom: 48 }, center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  eyebrow: { color: "#0D5664", fontSize: 12, fontWeight: "700", letterSpacing: 2 }, title: { color: "#041A29", fontSize: 30, fontWeight: "800", marginTop: 8 }, subtitle: { color: "#64748B", marginTop: 8 },
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 22 }, statCard: { backgroundColor: "#fff", borderRadius: 14, padding: 16, width: "47%", minHeight: 92, justifyContent: "center" }, statValue: { color: "#0D5664", fontSize: 27, fontWeight: "800" }, statLabel: { color: "#64748B", fontSize: 12, marginTop: 5 },
+  sectionTitle: { color: "#041A29", fontSize: 19, fontWeight: "700", marginTop: 28, marginBottom: 14 }, card: { backgroundColor: "#fff", borderRadius: 14, padding: 18, gap: 15 }, chartItem: { gap: 8 }, chartHeader: { flexDirection: "row", justifyContent: "space-between" }, chartLabel: { color: "#041A29", fontSize: 13, fontWeight: "600" }, chartValue: { color: "#0D5664", fontSize: 13, fontWeight: "700" }, barBackground: { height: 9, backgroundColor: "#EAF2F4", borderRadius: 10, overflow: "hidden" }, barFill: { height: "100%", backgroundColor: "#0D5664", borderRadius: 10 },
+  teamRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 }, search: { backgroundColor: "#fff", borderRadius: 12, borderWidth: 1, borderColor: "#D5E1E5", padding: 14, color: "#041A29" }, filterHeading: { color: "#041A29", fontWeight: "700", marginTop: 15, marginBottom: 8 }, filters: { flexDirection: "row", flexWrap: "wrap", gap: 8 }, filter: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#D5E1E5", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 }, activeFilter: { backgroundColor: "#0D5664", borderColor: "#0D5664" }, filterText: { color: "#041A29", fontSize: 12 }, activeFilterText: { color: "#fff" },
+  requestCard: { backgroundColor: "#fff", borderRadius: 14, padding: 16, marginTop: 12, gap: 8 }, requestHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, requestId: { color: "#0D5664", fontSize: 12, fontWeight: "700" }, status: { color: "#A34F20", fontSize: 12, fontWeight: "700" }, requestTitle: { color: "#041A29", fontSize: 16, fontWeight: "700" }, description: { color: "#64748B", fontSize: 13, lineHeight: 19 }, meta: { color: "#0D5664", fontSize: 12 }, muted: { color: "#64748B" }, errorBox: { backgroundColor: "#FDECEC", padding: 14, borderRadius: 10, marginTop: 16 }, errorText: { color: "#9B2C2C" }, retry: { color: "#0D5664", fontWeight: "700", marginTop: 8 },
 });

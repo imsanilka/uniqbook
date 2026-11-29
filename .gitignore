@@ -41,3 +41,13 @@ example
 # generated native folders
 /ios
 /android
+
+# Local Part 6 safety backups
+.part6-backup/
+
+# Firebase emulator generated logs
+firebase-debug.log
+firestore-debug.log
+
+# Local Functions secrets
+functions/.secret.local
