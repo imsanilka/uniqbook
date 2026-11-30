@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { httpsCallable } from 'firebase/functions';
 import { View, StyleSheet } from 'react-native';
 
+import { ScreenMessage, Surface } from '@/components/page-elements';
 import { ThemedText } from '@/components/themed-text';
 import { getFirebaseFunctions } from '@/lib/firebase';
 import type { StaffReplyRecord } from './staff-api';
@@ -58,24 +59,24 @@ export function StudentReplies({
 
   return (
     <View style={styles.container}>
-      <ThemedText type="subtitle">
+      <ThemedText type="smallBold" accessibilityRole="header">
         Staff Replies
       </ThemedText>
 
       {loading && (
-        <ThemedText>Loading replies...</ThemedText>
+        <ScreenMessage loading>Loading replies…</ScreenMessage>
       )}
 
       {!!error && (
-        <ThemedText>{error}</ThemedText>
+        <ScreenMessage error>{error}</ScreenMessage>
       )}
 
       {!loading && !error && replies.length === 0 && (
-        <ThemedText>No replies yet.</ThemedText>
+        <ScreenMessage>No replies yet.</ScreenMessage>
       )}
 
       {replies.map((reply) => (
-        <View key={reply.id} style={styles.card}>
+        <Surface key={reply.id}>
           <ThemedText type="smallBold">
             {reply.authorLabel}
           </ThemedText>
@@ -87,7 +88,7 @@ export function StudentReplies({
               {new Date(reply.createdAt).toLocaleString()}
             </ThemedText>
           )}
-        </View>
+        </Surface>
       ))}
     </View>
   );
@@ -97,12 +98,5 @@ const styles = StyleSheet.create({
   container: {
     gap: 12,
     marginVertical: 16,
-  },
-  card: {
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#808080',
-    gap: 8,
   },
 });

@@ -1,121 +1,219 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { getAdminDashboard, getAdminRequests } from "@/features/admin/admin-service";
-import type { AdminDashboardData, AdminRequest } from "@/features/admin/admin-types";
+import { FormInput } from '@/components/form-input';
+import { NavigationCard, NavigationScreen } from '@/components/navigation-screen';
+import { PageHeader, ScreenMessage, StatusBadge, SummaryCounts, Surface } from '@/components/page-elements';
+import { ThemedText } from '@/components/themed-text';
+import { palette } from '@/constants/palette';
+import { getAdminDashboard, getAdminRequests } from '@/features/admin/admin-service';
+import type { AdminDashboardData, AdminRequest } from '@/features/admin/admin-types';
+import { AuthButton } from '@/features/auth/auth-button';
+import { useTheme } from '@/hooks/use-theme';
 
-const statuses = ["All", "Submitted", "Assigned", "In Progress", "Resolved"];
-const categories = ["All", "Academic", "IT Support", "Facilities", "Administration", "Other"];
+const statuses = ['Submitted', 'Assigned', 'In Progress', 'Resolved'] as const;
+const categories = ['Academic', 'IT Support', 'Facilities', 'Administration', 'Other'] as const;
+
+function Filters({ label, choices, value, onChange }: {
+  label: string;
+  choices: readonly string[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.filters}>
+      {['All', ...choices].map((item) => {
+        const selected = value === item;
+        return (
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            accessibilityLabel={label + ', ' + item}
+            accessibilityState={{ selected }}
+            onPress={() => onChange(item)}
+            style={({ pressed }) => [
+              styles.filter,
+              {
+                backgroundColor: selected ? palette.brand : pressed ? theme.backgroundSelected : theme.backgroundElement,
+                borderColor: selected ? palette.brand : theme.border,
+              },
+            ]}
+          >
+            <ThemedText type="smallBold" style={selected && styles.selected}>{item}</ThemedText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 export default function AdminDashboardScreen() {
-  const router = useRouter();
-  const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
-  const [requests, setRequests] = useState<AdminRequest[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
-  const [category, setCategory] = useState("All");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const theme = useTheme();
+  const [summary, setSummary] = useState<{ attempt: number; data: AdminDashboardData | null } | null>(null);
+  const [query, setQuery] = useState<{ attempt: number; data: { requests: AdminRequest[]; hasMore: boolean } | null } | null>(null);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('All');
+  const [category, setCategory] = useState('All');
+  const [attempt, setAttempt] = useState(0);
+  const [showCategories, setShowCategories] = useState(false);
+  const [showWorkload, setShowWorkload] = useState(false);
+  const dashboard = summary?.attempt === attempt ? summary.data : null;
+  const list = query?.attempt === attempt ? query.data : null;
+  const summaryError = summary?.attempt === attempt && summary.data === null;
+  const listError = query?.attempt === attempt && query.data === null;
 
-  const load = useCallback(async () => {
-    try {
-      const [summary, list] = await Promise.all([
-        getAdminDashboard(),
-        getAdminRequests({ search, status, category }),
-      ]);
-      setError("");
-      setDashboard(summary);
-      setRequests(list.requests);
-      setHasMore(list.hasMore);
-    } catch (err) {
-      console.error(err);
-      setError("Unable to load admin data. Check administrator access and Firebase Functions.");
-    } finally {
-      setLoading(false);
-    }
-  }, [search, status, category]);
-
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
-    // Start the async request after the effect has completed its synchronous phase.
-    void Promise.resolve().then(() => {
-      if (active) void load();
-    });
+    void getAdminDashboard().then(
+      (data) => { if (active) setSummary({ attempt, data }); },
+      () => { if (active) setSummary({ attempt, data: null }); },
+    );
+    return () => { active = false; };
+  }, [attempt]));
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setQuery(null);
+    const timeout = setTimeout(() => {
+      void getAdminRequests({ search, status, category }).then(
+        (data) => { if (active) setQuery({ attempt, data }); },
+        () => { if (active) setQuery({ attempt, data: null }); },
+      );
+    }, search ? 220 : 0);
     return () => {
       active = false;
+      clearTimeout(timeout);
     };
-  }, [load]);
-
-  const stats = useMemo(() => [
-    ["Total Requests", dashboard?.totalRequests ?? 0],
-    ["Submitted", dashboard?.statuses.Submitted ?? 0],
-    ["Assigned", dashboard?.statuses.Assigned ?? 0],
-    ["In Progress", dashboard?.statuses["In Progress"] ?? 0],
-    ["Resolved", dashboard?.statuses.Resolved ?? 0],
-  ], [dashboard]);
-
-  if (loading && !dashboard) {
-    return <View style={styles.center}><ActivityIndicator size="large" color="#0D5664" /><Text style={styles.muted}>Loading admin dashboard...</Text></View>;
-  }
+  }, [search, status, category, attempt]));
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.eyebrow}>ADMINISTRATION</Text>
-      <Text style={styles.title}>Admin Dashboard</Text>
-      <Text style={styles.subtitle}>Current request and team statistics.</Text>
-      {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => { setLoading(true); void load(); }}><Text style={styles.retry}>Retry</Text></Pressable></View> : null}
+    <NavigationScreen home>
+      <PageHeader title="Admin Dashboard" description="Request triage and team workload" account />
+      {dashboard && <SummaryCounts items={[
+        { label: 'Total requests', count: dashboard.totalRequests },
+        ...statuses.map((label) => ({ label, count: dashboard.statuses[label] })),
+      ]} />}
+      {(summaryError || listError) && (
+        <>
+          <ScreenMessage error>{summaryError && listError ? 'Unable to load the dashboard.' : summaryError ? 'Unable to load workload and analytics.' : 'Unable to load matching requests.'}</ScreenMessage>
+          <AuthButton label="Retry" pending={false} onPress={() => setAttempt((value) => value + 1)} />
+        </>
+      )}
 
-      <View style={styles.statsGrid}>
-        {stats.map(([label, value]) => <View key={String(label)} style={styles.statCard}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>)}
-      </View>
-
-      <Text style={styles.sectionTitle}>Category Analytics</Text>
-      <View style={styles.card}>
-        {categories.slice(1).map((item) => {
-          const count = dashboard?.categories[item as keyof AdminDashboardData["categories"]] ?? 0;
-          const total = dashboard?.totalRequests ?? 0;
-          return <View key={item} style={styles.chartItem}><View style={styles.chartHeader}><Text style={styles.chartLabel}>{item}</Text><Text style={styles.chartValue}>{count}</Text></View><View style={styles.barBackground}><View style={[styles.barFill, { width: `${total ? count / total * 100 : 0}%` }]} /></View></View>;
-        })}
-      </View>
-
-      <Text style={styles.sectionTitle}>Team Performance</Text>
-      <View style={styles.card}>
-        {(dashboard?.teams ?? []).length ? dashboard!.teams.map((team) => <View key={team.id} style={styles.teamRow}><Text style={styles.chartLabel}>{team.name}</Text><Text style={styles.chartValue}>{team.requestCount} requests</Text></View>) : <Text style={styles.muted}>No active teams configured.</Text>}
-      </View>
-
-      <Text style={styles.sectionTitle}>Common Issue Groups</Text>
-      <View style={styles.card}>
-        {dashboard?.issueGroups?.length ? dashboard.issueGroups.map((group) => (
-          <View key={group.id} style={styles.teamRow}>
-            <View>
-              <Text style={styles.chartLabel}>{group.category}</Text>
-              <Text style={styles.meta}>{group.id}</Text>
+      {dashboard && (
+        <Surface compact>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showWorkload }}
+            onPress={() => setShowWorkload((value) => !value)}
+            style={styles.disclosure}
+          >
+            <ThemedText type="smallBold" style={styles.rowLabel}>Team workload</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">{dashboard.teams.length} active teams</ThemedText>
+            <ThemedText type="smallBold" themeColor="accent" aria-hidden>{showWorkload ? '−' : '+'}</ThemedText>
+          </Pressable>
+          {showWorkload && (dashboard.teams.length ? dashboard.teams.map((team) => (
+            <View key={team.id} style={styles.row}>
+              <ThemedText type="smallBold" style={styles.rowLabel}>{team.name}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{team.requestCount} requests</ThemedText>
             </View>
-            <Text style={styles.chartValue}>{group.requestCount} requests</Text>
-          </View>
-        )) : <Text style={styles.muted}>No similar requests grouped yet.</Text>}
-      </View>
+          )) : <ThemedText type="small" themeColor="textSecondary">No active teams configured.</ThemedText>)}
+        </Surface>
+      )}
 
-      <Text style={styles.sectionTitle}>Request Management</Text>
-      <TextInput style={styles.search} placeholder="Search request ID or title" placeholderTextColor="#82919a" value={search} onChangeText={setSearch} autoCapitalize="none" />
-      <Text style={styles.filterHeading}>Status</Text>
-      <View style={styles.filters}>{statuses.map((item) => <Pressable key={item} onPress={() => setStatus(item)} style={[styles.filter, status === item && styles.activeFilter]}><Text style={[styles.filterText, status === item && styles.activeFilterText]}>{item}</Text></Pressable>)}</View>
-      <Text style={styles.filterHeading}>Category</Text>
-      <View style={styles.filters}>{categories.map((item) => <Pressable key={item} onPress={() => setCategory(item)} style={[styles.filter, category === item && styles.activeFilter]}><Text style={[styles.filterText, category === item && styles.activeFilterText]}>{item}</Text></Pressable>)}</View>
+      <ThemedText type="smallBold" accessibilityRole="header">Request triage</ThemedText>
+      <Surface>
+        <FormInput
+          accessibilityLabel="Search by request ID or title"
+          placeholder="Search by request ID or title"
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          style={{ backgroundColor: theme.background }}
+        />
+        <ThemedText type="smallBold">Status</ThemedText>
+        <Filters label="Status" choices={statuses} value={status} onChange={setStatus} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showCategories }}
+          onPress={() => setShowCategories((value) => !value)}
+          style={[styles.disclosure, { borderTopWidth: 1, borderTopColor: theme.border }]}
+        >
+          <ThemedText type="smallBold" style={styles.rowLabel}>Category</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{category}</ThemedText>
+          <ThemedText type="smallBold" themeColor="accent" aria-hidden>{showCategories ? '−' : '+'}</ThemedText>
+        </Pressable>
+        {showCategories && <Filters label="Category" choices={categories} value={category} onChange={setCategory} />}
+      </Surface>
 
-      {hasMore ? <Text style={styles.muted}>Showing a limited recent request set. Further pagination is needed for a larger archive.</Text> : null}
-      {requests.length ? requests.map((request) => <Pressable key={request.id} style={styles.requestCard} onPress={() => router.push(`/admin/${request.id}`)}><View style={styles.requestHeader}><Text style={styles.requestId}>{request.id}</Text><Text style={styles.status}>{request.status}</Text></View><Text style={styles.requestTitle}>{request.title}</Text><Text style={styles.description}>{request.description}</Text><View style={styles.teamRow}><Text style={styles.meta}>{request.category}</Text><Text style={styles.meta}>{request.anonymous ? "Anonymous" : "Identified"}</Text></View><Text style={styles.meta}>Team: {dashboard?.teams.find((team) => team.id === request.assignedTeamId)?.name ?? "Unassigned"}</Text></Pressable>) : <View style={styles.card}><Text style={styles.muted}>No requests match these filters.</Text></View>}
-    </ScrollView>
+      {!list && !listError && <ScreenMessage loading>Loading requests…</ScreenMessage>}
+      {list?.hasMore && <ThemedText type="small" themeColor="textSecondary">Showing recent requests. Refine your filters to narrow the results.</ThemedText>}
+      {list?.requests.length === 0 && <ScreenMessage>No requests match these filters.</ScreenMessage>}
+      {list?.requests.map((request) => {
+        const team = dashboard?.teams.find((item) => item.id === request.assignedTeamId)?.name;
+        const assignment = team ?? request.assignedTeamId ?? 'Unassigned';
+        const details = [request.category, assignment === request.category ? null : assignment];
+        if (request.anonymous) details.push('Anonymous');
+        return (
+          <NavigationCard
+            key={request.id}
+            href={{ pathname: '/admin/[id]', params: { id: request.id } }}
+            title={request.title}
+            description={details.filter(Boolean).join(' · ')}
+            badge={<StatusBadge status={request.status} />}
+          />
+        );
+      })}
+
+      {dashboard && (
+        <>
+          <ThemedText type="smallBold" accessibilityRole="header">Category analytics</ThemedText>
+          <Surface>
+            {categories.map((item) => {
+              const count = dashboard.categories[item];
+              const ratio = dashboard.totalRequests ? count / dashboard.totalRequests : 0;
+              return (
+                <View key={item} style={styles.chartItem}>
+                  <View style={styles.row}>
+                    <ThemedText type="small" style={styles.rowLabel}>{item}</ThemedText>
+                    <ThemedText type="smallBold">{count}</ThemedText>
+                  </View>
+                  <View style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
+                    <View style={[styles.bar, { width: `${ratio * 100}%`, backgroundColor: theme.accent }]} />
+                  </View>
+                </View>
+              );
+            })}
+          </Surface>
+
+          <ThemedText type="smallBold" accessibilityRole="header">Common issue groups</ThemedText>
+          <Surface>
+            {dashboard.issueGroups?.length ? dashboard.issueGroups.map((group) => (
+              <View key={group.id} style={styles.row}>
+                <View style={styles.rowLabel}>
+                  <ThemedText type="smallBold">{group.category}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">{group.id}</ThemedText>
+                </View>
+                <ThemedText type="small" themeColor="textSecondary">{group.requestCount} requests</ThemedText>
+              </View>
+            )) : <ThemedText type="small" themeColor="textSecondary">No similar requests grouped yet.</ThemedText>}
+          </Surface>
+        </>
+      )}
+    </NavigationScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F4F8F9" }, content: { padding: 20, paddingTop: 36, paddingBottom: 48 }, center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  eyebrow: { color: "#0D5664", fontSize: 12, fontWeight: "700", letterSpacing: 2 }, title: { color: "#041A29", fontSize: 30, fontWeight: "800", marginTop: 8 }, subtitle: { color: "#64748B", marginTop: 8 },
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 22 }, statCard: { backgroundColor: "#fff", borderRadius: 14, padding: 16, width: "47%", minHeight: 92, justifyContent: "center" }, statValue: { color: "#0D5664", fontSize: 27, fontWeight: "800" }, statLabel: { color: "#64748B", fontSize: 12, marginTop: 5 },
-  sectionTitle: { color: "#041A29", fontSize: 19, fontWeight: "700", marginTop: 28, marginBottom: 14 }, card: { backgroundColor: "#fff", borderRadius: 14, padding: 18, gap: 15 }, chartItem: { gap: 8 }, chartHeader: { flexDirection: "row", justifyContent: "space-between" }, chartLabel: { color: "#041A29", fontSize: 13, fontWeight: "600" }, chartValue: { color: "#0D5664", fontSize: 13, fontWeight: "700" }, barBackground: { height: 9, backgroundColor: "#EAF2F4", borderRadius: 10, overflow: "hidden" }, barFill: { height: "100%", backgroundColor: "#0D5664", borderRadius: 10 },
-  teamRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 }, search: { backgroundColor: "#fff", borderRadius: 12, borderWidth: 1, borderColor: "#D5E1E5", padding: 14, color: "#041A29" }, filterHeading: { color: "#041A29", fontWeight: "700", marginTop: 15, marginBottom: 8 }, filters: { flexDirection: "row", flexWrap: "wrap", gap: 8 }, filter: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#D5E1E5", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 }, activeFilter: { backgroundColor: "#0D5664", borderColor: "#0D5664" }, filterText: { color: "#041A29", fontSize: 12 }, activeFilterText: { color: "#fff" },
-  requestCard: { backgroundColor: "#fff", borderRadius: 14, padding: 16, marginTop: 12, gap: 8 }, requestHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, requestId: { color: "#0D5664", fontSize: 12, fontWeight: "700" }, status: { color: "#A34F20", fontSize: 12, fontWeight: "700" }, requestTitle: { color: "#041A29", fontSize: 16, fontWeight: "700" }, description: { color: "#64748B", fontSize: 13, lineHeight: 19 }, meta: { color: "#0D5664", fontSize: 12 }, muted: { color: "#64748B" }, errorBox: { backgroundColor: "#FDECEC", padding: 14, borderRadius: 10, marginTop: 16 }, errorText: { color: "#9B2C2C" }, retry: { color: "#0D5664", fontWeight: "700", marginTop: 8 },
+  disclosure: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  filter: { minHeight: 44, paddingHorizontal: 11, justifyContent: 'center', borderRadius: 10, borderWidth: 1 },
+  selected: { color: '#FFFFFF' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  rowLabel: { flex: 1, minWidth: 0 },
+  chartItem: { gap: 3 },
+  track: { height: 6, borderRadius: 4, overflow: 'hidden' },
+  bar: { height: '100%' },
 });

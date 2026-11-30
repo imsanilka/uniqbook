@@ -1,3 +1,8 @@
+import { FormInput } from '@/components/form-input';
+import { NavigationScreen } from '@/components/navigation-screen';
+import { PageHeader, ScreenMessage, StatusBadge } from '@/components/page-elements';
+import { useTheme } from '@/hooks/use-theme';
+import { palette } from '@/constants/palette';
 
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -6,11 +11,8 @@ import {
 } from 'expo-router';
 
 import {
-  ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   Pressable,
 } from 'react-native';
@@ -41,6 +43,8 @@ export default function StaffRequestDetailsScreen() {
 }
 
 function RequestDetails({ id }: { id: string }) {
+  const theme = useTheme();
+  const styles = createStyles(theme);
   const [request, setRequest] = useState<StaffRequest | null>(null);
   const [replies, setReplies] = useState<StaffReplyRecord[]>([]);
   const [message, setMessage] = useState('');
@@ -185,18 +189,13 @@ function RequestDetails({ id }: { id: string }) {
   }
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.hero}>
-        <Text style={styles.heading}>Request Details</Text>
-      </View>
+    <NavigationScreen>
+      <PageHeader title={request?.title ?? 'Request details'} />
 
-      {loading && <ActivityIndicator color="#A7E5CC" />}
+      {loading && <ScreenMessage loading>Loading…</ScreenMessage>}
 
       {!!error && (
-        <Text style={styles.error}>{error}</Text>
+        <ScreenMessage error>{error}</ScreenMessage>
       )}
 
       {request && !loading && (
@@ -205,9 +204,6 @@ function RequestDetails({ id }: { id: string }) {
             <Text style={styles.label}>Request ID</Text>
             <Text style={styles.value}>{request.id}</Text>
 
-            <Text style={styles.label}>Title</Text>
-            <Text style={styles.value}>{request.title}</Text>
-
             <Text style={styles.label}>Description</Text>
             <Text style={styles.value}>{request.description}</Text>
 
@@ -215,7 +211,7 @@ function RequestDetails({ id }: { id: string }) {
             <Text style={styles.value}>{request.category}</Text>
 
             <Text style={styles.label}>Status</Text>
-            <Text style={styles.value}>{request.status}</Text>
+            <StatusBadge status={request.status} />
 
             <Text style={styles.label}>Submission Type</Text>
             <Text style={styles.value}>
@@ -229,6 +225,7 @@ function RequestDetails({ id }: { id: string }) {
             {getAllowedStatuses(request.status).map((status) => (
               <Pressable
                 key={status}
+                accessibilityRole="button"
                 disabled={busy}
                 style={styles.button}
                 onPress={() => updateStatus(status)}
@@ -249,10 +246,10 @@ function RequestDetails({ id }: { id: string }) {
           <View style={styles.card}>
             <Text style={styles.title}>Staff Reply</Text>
 
-            <TextInput
-              style={styles.input}
+            <FormInput
+              accessibilityLabel="Staff reply"
+              style={styles.replyInput}
               placeholder="Write a reply..."
-              placeholderTextColor="#888888"
               multiline
               maxLength={1000}
               editable={!busy && !hasPending}
@@ -265,6 +262,7 @@ function RequestDetails({ id }: { id: string }) {
             </Text>
 
             <Pressable
+              accessibilityRole="button"
               disabled={busy || !message.trim()}
               style={styles.button}
               onPress={sendReply}
@@ -304,48 +302,34 @@ function RequestDetails({ id }: { id: string }) {
           </View>
         </>
       )}
-    </ScrollView>
+    </NavigationScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    padding: 20,
-    backgroundColor: '#101010',
-    gap: 16,
-  },
-  hero: {
-    backgroundColor: '#123C35',
-    padding: 24,
-    borderRadius: 24,
-  },
-  heading: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
+const createStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
   card: {
-    backgroundColor: '#202020',
-    padding: 20,
+    backgroundColor: theme.backgroundElement,
+    padding: 16,
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.border,
     gap: 12,
   },
   title: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 20,
     fontWeight: 'bold',
   },
   label: {
-    color: '#A7E5CC',
+    color: theme.accent,
     fontSize: 14,
   },
   value: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 16,
   },
   button: {
-    backgroundColor: '#123C35',
+    backgroundColor: palette.hero,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -354,22 +338,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: 'bold',
   },
-  input: {
-    color: '#FFFFFF',
-    backgroundColor: '#303030',
-    padding: 15,
-    borderRadius: 12,
-    minHeight: 120,
-    textAlignVertical: 'top',
-  },
+  replyInput: { minHeight: 120, textAlignVertical: 'top' },
   reply: {
-    backgroundColor: '#303030',
+    backgroundColor: theme.backgroundSelected,
     padding: 15,
     borderRadius: 12,
     gap: 8,
-  },
-  error: {
-    color: '#FF9999',
-    fontSize: 15,
   },
 });

@@ -1,10 +1,13 @@
+import { FormInput } from '@/components/form-input';
+import { NavigationScreen } from '@/components/navigation-screen';
+import { PageHeader, ScreenMessage } from '@/components/page-elements';
+import { useTheme } from '@/hooks/use-theme';
+import { palette } from '@/constants/palette';
 
 import { useEffect, useState } from 'react';
 import {
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -27,6 +30,8 @@ interface EventItem extends ClubItem {
 }
 
 export default function ClubsEventsScreen() {
+  const theme = useTheme();
+  const styles = createStyles(theme);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
 
@@ -111,21 +116,15 @@ export default function ClubsEventsScreen() {
   );
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Text style={styles.heading}>Campus Life</Text>
-
-      <Text style={styles.subtitle}>
-        Discover student clubs and campus events.
-      </Text>
+    <NavigationScreen>
+      <PageHeader title="Clubs &amp; Events" description="Discover student clubs and campus events." />
 
       <View style={styles.tabs}>
         {(['Clubs', 'Events'] as const).map((item) => (
           <TouchableOpacity
             key={item}
+            accessibilityRole="button"
+            accessibilityState={{ selected: tab === item }}
             style={[
               styles.tab,
               tab === item && styles.activeTab,
@@ -136,27 +135,22 @@ export default function ClubsEventsScreen() {
               setSearch('');
             }}
           >
-            <Text style={styles.tabText}>{item}</Text>
+            <Text style={[styles.tabText, tab === item && styles.selectedText]}>{item}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      <TextInput
-        style={styles.search}
+      <FormInput
+        accessibilityLabel={`Search ${tab.toLowerCase()}`}
         placeholder={`Search ${tab.toLowerCase()}...`}
-        placeholderTextColor="#999"
         value={search}
         onChangeText={setSearch}
       />
 
-      {loading && (
-        <Text style={styles.subtitle}>
-          Loading {tab.toLowerCase()}...
-        </Text>
-      )}
+      {loading && <ScreenMessage loading>Loading {tab.toLowerCase()}…</ScreenMessage>}
 
       {!loading && error !== '' && (
-        <Text style={styles.error}>{error}</Text>
+        <ScreenMessage error>{error}</ScreenMessage>
       )}
 
       {!loading && !error && (
@@ -166,14 +160,14 @@ export default function ClubsEventsScreen() {
       )}
 
       {!loading && !error && filteredItems.length === 0 && (
-        <Text style={styles.subtitle}>
-          No matching results found.
-        </Text>
+        <ScreenMessage>No matching results found.</ScreenMessage>
       )}
 
       {!loading && !error && filteredItems.map((item) => (
         <TouchableOpacity
           key={item.id}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: expandedId === item.id }}
           style={styles.card}
           onPress={() =>
             setExpandedId(
@@ -216,72 +210,40 @@ export default function ClubsEventsScreen() {
           )}
         </TouchableOpacity>
       ))}
-
-      <Text style={styles.notice}>
-        {tab === 'Clubs'
-          ? 'Published clubs from Firebase.'
-          : 'Published events from Firebase.'}
-      </Text>
-    </ScrollView>
+    </NavigationScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    padding: 20,
-    backgroundColor: '#101010',
-  },
-  heading: {
-    color: '#ffffff',
-    fontSize: 28,
-    fontWeight: 'bold',
-    marginBottom: 8,
-  },
-  subtitle: {
-    color: '#aaaaaa',
-    fontSize: 15,
-    marginBottom: 22,
-  },
+const createStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
   tabs: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 20,
   },
   tab: {
     flex: 1,
-    backgroundColor: '#292929',
+    backgroundColor: theme.backgroundSelected,
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
   },
+  selectedText: { color: '#FFFFFF' },
   activeTab: {
-    backgroundColor: '#087f5b',
+    backgroundColor: palette.brand,
   },
   tabText: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 16,
     fontWeight: 'bold',
   },
-  search: {
-    backgroundColor: '#202020',
-    borderColor: '#444444',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 15,
-    color: '#ffffff',
-    fontSize: 16,
-    marginBottom: 20,
-  },
   count: {
-    color: '#aaaaaa',
-    marginBottom: 15,
+    color: theme.textSecondary,
   },
   card: {
-    backgroundColor: '#202020',
+    backgroundColor: theme.backgroundElement,
     padding: 18,
-    borderRadius: 12,
-    marginBottom: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.border,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -291,41 +253,31 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 18,
     fontWeight: 'bold',
   },
   category: {
-    color: '#75c9a7',
+    color: theme.accent,
     marginTop: 8,
   },
   details: {
-    color: '#cccccc',
+    color: theme.textSecondary,
     marginTop: 10,
     fontSize: 14,
   },
   description: {
-    color: '#cccccc',
+    color: theme.textSecondary,
     fontSize: 15,
     lineHeight: 23,
     marginTop: 15,
     borderTopWidth: 1,
-    borderTopColor: '#444444',
+    borderTopColor: theme.border,
     paddingTop: 15,
   },
   arrow: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 24,
     marginLeft: 10,
-  },
-  notice: {
-    color: '#aaaaaa',
-    fontSize: 12,
-    marginTop: 15,
-  },
-  error: {
-    color: '#ff6b6b',
-    fontSize: 15,
-    marginBottom: 15,
   },
 });

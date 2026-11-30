@@ -1,11 +1,15 @@
+import { AuthButton } from '@/features/auth/auth-button';
+import { FormInput } from '@/components/form-input';
+import { NavigationScreen } from '@/components/navigation-screen';
+import { PageHeader, ScreenMessage } from '@/components/page-elements';
+import { useTheme } from '@/hooks/use-theme';
+import { palette } from '@/constants/palette';
 import { useState } from 'react';
 
 import {
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -44,6 +48,8 @@ function suggestCategory(title: string, description: string) {
 }
 
 export default function SubmitRequestScreen() {
+  const theme = useTheme();
+  const styles = createStyles(theme);
   const session = useAuthSession();
 
   const [title, setTitle] = useState('');
@@ -126,24 +132,9 @@ export default function SubmitRequestScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.container}
-      contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets={true}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      showsVerticalScrollIndicator={false}
-      alwaysBounceVertical={false}
-    >
+    <NavigationScreen>
 
-      <Text style={styles.heading}>
-        Submit Request
-      </Text>
-
-      <Text style={styles.subtitle}>
-        Send questions or report campus issues.
-      </Text>
+      <PageHeader title="Submit Request" description="Ask a question or report a campus issue." />
 
       <Text style={styles.label}>
         Request Type
@@ -153,6 +144,8 @@ export default function SubmitRequestScreen() {
         {['Question', 'Report Issue'].map((item) => (
           <TouchableOpacity
             key={item}
+            accessibilityRole="button"
+            accessibilityState={{ selected: requestType === item }}
             onPress={() => setRequestType(item)}
             disabled={loading}
             style={[
@@ -160,7 +153,7 @@ export default function SubmitRequestScreen() {
               requestType === item && styles.selected,
             ]}
           >
-            <Text style={styles.categoryText}>
+            <Text style={[styles.categoryText, requestType === item && styles.selectedText]}>
               {item}
             </Text>
           </TouchableOpacity>
@@ -191,6 +184,8 @@ export default function SubmitRequestScreen() {
         {categories.map((item) => (
           <TouchableOpacity
             key={item}
+            accessibilityRole="button"
+            accessibilityState={{ selected: category === item }}
             onPress={() => setCategory(item)}
             disabled={loading}
             style={[
@@ -198,7 +193,7 @@ export default function SubmitRequestScreen() {
               category === item && styles.selected,
             ]}
           >
-            <Text style={styles.categoryText}>
+            <Text style={[styles.categoryText, category === item && styles.selectedText]}>
               {item}
             </Text>
           </TouchableOpacity>
@@ -209,10 +204,9 @@ export default function SubmitRequestScreen() {
         Subject
       </Text>
 
-      <TextInput
-        style={styles.input}
+      <FormInput
+        accessibilityLabel="Subject"
         placeholder="Enter request subject"
-        placeholderTextColor="#999"
         value={title}
         editable={!loading}
         onChangeText={(value) => {
@@ -229,10 +223,10 @@ export default function SubmitRequestScreen() {
         Description
       </Text>
 
-      <TextInput
-        style={[styles.input, styles.description]}
+      <FormInput
+        accessibilityLabel="Description"
+        style={styles.description}
         placeholder="Describe your issue..."
-        placeholderTextColor="#999"
         multiline
         value={description}
         editable={!loading}
@@ -255,6 +249,7 @@ export default function SubmitRequestScreen() {
           </Text>
 
           <Switch
+            accessibilityLabel="Submit anonymously"
             value={isAnonymous}
             disabled={loading}
             onValueChange={(value) => {
@@ -263,7 +258,7 @@ export default function SubmitRequestScreen() {
             }}
             trackColor={{
               false: '#555555',
-              true: '#087f5b',
+              true: palette.brand,
             }}
             thumbColor="#ffffff"
           />
@@ -283,74 +278,20 @@ export default function SubmitRequestScreen() {
 
       </View>
 
-      <TouchableOpacity
-        style={[
-          styles.button,
-          loading && styles.disabledButton,
-        ]}
-        onPress={handleSubmit}
-        disabled={loading}
-      >
-
-        <Text style={styles.buttonText}>
-          {loading ? 'Submitting...' : 'Submit Request'}
-        </Text>
-
-      </TouchableOpacity>
-
-      {!!message && (
-        <View
-          style={[
-            styles.messageBox,
-            success ? styles.successBox : styles.errorBox,
-          ]}
-        >
-          <Text
-            style={[
-              styles.message,
-              success ? styles.successText : styles.errorText,
-            ]}
-          >
-            {message}
-          </Text>
-        </View>
-      )}
-
-    </ScrollView>
+      <AuthButton label={loading ? 'Submitting…' : 'Submit Request'} pending={loading} onPress={() => void handleSubmit()} />
+      {!!message && <ScreenMessage error={!success}>{message}</ScreenMessage>}
+    </NavigationScreen>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
 
-  screen: {
-    flex: 1,
-    backgroundColor: '#101010',
-  },
-
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 40,
-  },
-
-  heading: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    marginBottom: 8,
-  },
-
-  subtitle: {
-    color: '#aaaaaa',
-    marginBottom: 25,
-  },
 
   label: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 16,
-    marginBottom: 10,
-    marginTop: 15,
+    fontWeight: '700',
+    marginTop: 4,
   },
 
   categories: {
@@ -360,44 +301,37 @@ const styles = StyleSheet.create({
   },
 
   category: {
-    padding: 12,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
     borderRadius: 8,
-    backgroundColor: '#292929',
+    backgroundColor: theme.backgroundSelected,
   },
 
+  selectedText: { color: '#FFFFFF' },
+
   selected: {
-    backgroundColor: '#087f5b',
+    backgroundColor: palette.brand,
   },
 
   categoryText: {
-    color: '#ffffff',
+    color: theme.text,
   },
 
   suggestion: {
-    backgroundColor: '#17382e',
+    backgroundColor: theme.backgroundSelected,
     padding: 12,
     borderRadius: 8,
-    marginBottom: 12,
   },
 
   suggestionTitle: {
-    color: '#65d6ae',
+    color: theme.accent,
     fontSize: 14,
   },
 
   suggestionDescription: {
-    color: '#aaaaaa',
+    color: theme.textSecondary,
     marginTop: 5,
-  },
-
-  input: {
-    backgroundColor: '#202020',
-    color: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#444444',
-    borderRadius: 10,
-    padding: 15,
-    fontSize: 16,
   },
 
   description: {
@@ -406,17 +340,16 @@ const styles = StyleSheet.create({
   },
 
   counter: {
-    color: '#999999',
+    color: theme.textSecondary,
     fontSize: 12,
     textAlign: 'right',
     marginTop: 6,
   },
 
   anonymousCard: {
-    backgroundColor: '#202020',
+    backgroundColor: theme.backgroundElement,
     padding: 15,
     borderRadius: 10,
-    marginTop: 20,
   },
 
   anonymousRow: {
@@ -427,70 +360,22 @@ const styles = StyleSheet.create({
   },
 
   anonymousTitle: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 16,
     fontWeight: 'bold',
     flex: 1,
   },
 
   anonymousDescription: {
-    color: '#aaaaaa',
+    color: theme.textSecondary,
     marginTop: 8,
     lineHeight: 20,
   },
 
   warning: {
-    color: '#ffb74d',
+    color: theme.accent,
     marginTop: 10,
     fontSize: 14,
-  },
-
-  button: {
-    backgroundColor: '#087f5b',
-    padding: 16,
-    borderRadius: 10,
-    marginTop: 25,
-    alignItems: 'center',
-  },
-
-  disabledButton: {
-    opacity: 0.5,
-  },
-
-  buttonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-
-  messageBox: {
-    padding: 15,
-    borderRadius: 10,
-    marginTop: 15,
-    borderWidth: 1,
-  },
-
-  successBox: {
-    backgroundColor: '#17382e',
-    borderColor: '#087f5b',
-  },
-
-  errorBox: {
-    backgroundColor: '#381d1d',
-    borderColor: '#a94444',
-  },
-
-  message: {
-    textAlign: 'center',
-    fontSize: 14,
-  },
-
-  successText: {
-    color: '#65d6ae',
-  },
-
-  errorText: {
-    color: '#ff8a80',
   },
 
 });
