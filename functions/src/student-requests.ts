@@ -1,8 +1,36 @@
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { createHash } from "node:crypto";
+import { getFirestore, FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+
+import { queueStatusEmail } from "./email-outbox";
+import { groupSimilarRequest } from "./issue-groups";
 
 const categories = ["Academic", "IT Support", "Facilities", "Administration", "Other"] as const;
 const requestTypes = ["Question", "Report Issue"] as const;
+
+async function resolveDestination(db: Firestore, transaction: Transaction, category: string) {
+  const matches = await transaction.get(db.collection("categories").where("label", "==", category).limit(2));
+  if (matches.size !== 1) return null;
+
+  const configuration = matches.docs[0].data();
+  const teamId = configuration.destinationTeamId;
+  if (
+    configuration.active !== true ||
+    typeof teamId !== "string" ||
+    !teamId ||
+    teamId !== teamId.trim() ||
+    teamId.includes("/") ||
+    teamId === "." ||
+    teamId === ".." ||
+    /^__.*__$/.test(teamId) ||
+    Buffer.byteLength(teamId) > 1500
+  ) {
+    return null;
+  }
+
+  const team = await transaction.get(db.collection("teams").doc(teamId));
+  return team.data()?.active === true ? teamId : null;
+}
 
 export const submitStudentRequest = onCall(async (call) => {
   const uid = call.auth?.uid;
@@ -32,15 +60,17 @@ export const submitStudentRequest = onCall(async (call) => {
   const ownerRef = db.collection("requestOwners").doc(requestRef.id);
 
   await db.runTransaction(async (transaction) => {
+    const assignedTeamId = await resolveDestination(db, transaction, category);
+    const status = assignedTeamId === null ? "Submitted" : "Assigned";
+    const content = { title: title.trim(), description: description.trim(), category, assignedTeamId };
+    const similarGroupId = await groupSimilarRequest(db, transaction, content);
     transaction.create(requestRef, {
       ...(anonymous ? {} : { userId: uid }),
-      title: title.trim(),
-      description: description.trim(),
+      ...content,
       requestType,
-      category,
       anonymous,
-      status: "Submitted",
-      assignedTeamId: null,
+      status,
+      ...(similarGroupId ? { similarGroupId } : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -48,6 +78,35 @@ export const submitStudentRequest = onCall(async (call) => {
       ownerUid: uid,
       createdAt: FieldValue.serverTimestamp(),
     });
+
+    if (assignedTeamId !== null) {
+      // This server event ID is shorter than the minimum accepted by admin callables.
+      const eventId = "auto-routing";
+      transaction.create(requestRef.collection("statusEvents").doc(eventId), {
+        actorId: null,
+        actorRole: "system",
+        action: "assignment",
+        previousStatus: "Submitted",
+        newStatus: status,
+        previousTeamId: null,
+        assignedTeamId,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      const notificationId = createHash("sha256")
+        .update(JSON.stringify([requestRef.id, eventId]))
+        .digest("hex");
+      const notificationRef = db.collection("users").doc(uid).collection("notifications").doc(notificationId);
+      transaction.create(notificationRef, {
+        requestId: requestRef.id,
+        title: "Request Assigned",
+        message: "Your request has been assigned to a support team.",
+        type: "status",
+        createdAt: FieldValue.serverTimestamp(),
+        readAt: null,
+      });
+      queueStatusEmail(transaction, { requestId: requestRef.id, ownerUid: uid, eventId, status });
+    }
   });
 
   return { success: true, requestId: requestRef.id, anonymous };

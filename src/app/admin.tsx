@@ -85,6 +85,19 @@ export default function AdminDashboardScreen() {
         {(dashboard?.teams ?? []).length ? dashboard!.teams.map((team) => <View key={team.id} style={styles.teamRow}><Text style={styles.chartLabel}>{team.name}</Text><Text style={styles.chartValue}>{team.requestCount} requests</Text></View>) : <Text style={styles.muted}>No active teams configured.</Text>}
       </View>
 
+      <Text style={styles.sectionTitle}>Common Issue Groups</Text>
+      <View style={styles.card}>
+        {dashboard?.issueGroups?.length ? dashboard.issueGroups.map((group) => (
+          <View key={group.id} style={styles.teamRow}>
+            <View>
+              <Text style={styles.chartLabel}>{group.category}</Text>
+              <Text style={styles.meta}>{group.id}</Text>
+            </View>
+            <Text style={styles.chartValue}>{group.requestCount} requests</Text>
+          </View>
+        )) : <Text style={styles.muted}>No similar requests grouped yet.</Text>}
+      </View>
+
       <Text style={styles.sectionTitle}>Request Management</Text>
       <TextInput style={styles.search} placeholder="Search request ID or title" placeholderTextColor="#82919a" value={search} onChangeText={setSearch} autoCapitalize="none" />
       <Text style={styles.filterHeading}>Status</Text>
