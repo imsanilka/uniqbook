@@ -1,3 +1,4 @@
+import { palette } from '@/constants/palette';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 
@@ -11,6 +12,8 @@ import {
   NavigationScreen,
 } from '@/components/navigation-screen';
 
+import { PageHeader, ScreenMessage, StatusBadge } from '@/components/page-elements';
+import { useTheme } from '@/hooks/use-theme';
 import { ThemedText } from '@/components/themed-text';
 import { useAuthSession } from '@/features/auth/session';
 import {
@@ -44,6 +47,7 @@ export default function RequestDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const session = useAuthSession();
+  const styles = createStyles(useTheme());
 
   const userId =
     session.status === 'ready'
@@ -98,9 +102,7 @@ export default function RequestDetailsScreen() {
 
       {session.status === 'restoring' ? (
 
-        <ThemedText>
-          Loading session...
-        </ThemedText>
+        <ScreenMessage loading>Checking your session…</ScreenMessage>
 
       ) : !userId ? (
 
@@ -110,37 +112,18 @@ export default function RequestDetailsScreen() {
 
       ) : loading ? (
 
-        <ThemedText>
-          Loading request details...
-        </ThemedText>
+        <ScreenMessage loading>Loading request details…</ScreenMessage>
 
       ) : error || !request ? (
 
-        <ThemedText>
-          {error || 'Request unavailable.'}
-        </ThemedText>
+        <ScreenMessage error>{error || 'Request unavailable.'}</ScreenMessage>
 
       ) : (
 
         <>
 
-          <View style={styles.hero}>
-
-            <ThemedText style={styles.heroLabel}>
-              REQUEST DETAILS
-            </ThemedText>
-
-            <ThemedText style={styles.heroTitle}>
-              {request.title}
-            </ThemedText>
-
-            <View style={styles.statusBadge}>
-              <ThemedText style={styles.statusText}>
-                {request.status}
-              </ThemedText>
-            </View>
-
-          </View>
+          <PageHeader title={request.title} />
+          <StatusBadge status={request.status} />
 
           <View style={styles.card}>
 
@@ -269,75 +252,42 @@ export default function RequestDetailsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-
-  hero: {
-    backgroundColor: '#123c34',
-    padding: 22,
-    borderRadius: 20,
-    gap: 12,
-  },
-
-  heroLabel: {
-    color: '#9bd8c8',
-    fontSize: 12,
-    fontWeight: 'bold',
-    letterSpacing: 2,
-  },
-
-  heroTitle: {
-    color: '#ffffff',
-    fontSize: 28,
-    lineHeight: 36,
-    fontWeight: 'bold',
-  },
-
-  statusBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#087f5b',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-  },
-
-  statusText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
+const createStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
 
   card: {
-    backgroundColor: '#202020',
-    borderRadius: 16,
-    padding: 18,
+    backgroundColor: theme.backgroundElement,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.border,
+    padding: 16,
     gap: 10,
   },
 
   label: {
-    color: '#aaaaaa',
+    color: theme.textSecondary,
     fontSize: 13,
   },
 
   value: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 16,
   },
 
   divider: {
     height: 1,
-    backgroundColor: '#353535',
+    backgroundColor: theme.border,
     marginVertical: 5,
   },
 
   sectionTitle: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 19,
     fontWeight: 'bold',
     marginBottom: 8,
   },
 
   description: {
-    color: '#dddddd',
+    color: theme.text,
     fontSize: 16,
     lineHeight: 25,
   },
@@ -353,13 +303,13 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#444444',
+    backgroundColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   activeCircle: {
-    backgroundColor: '#087f5b',
+    backgroundColor: palette.brand,
   },
 
   circleText: {
@@ -373,17 +323,17 @@ const styles = StyleSheet.create({
   },
 
   timelineTitle: {
-    color: '#dddddd',
+    color: theme.text,
     fontSize: 16,
     fontWeight: 'bold',
   },
 
   activeText: {
-    color: '#65d6ae',
+    color: theme.accent,
   },
 
   timelineCaption: {
-    color: '#aaaaaa',
+    color: theme.textSecondary,
     fontSize: 13,
   },
 

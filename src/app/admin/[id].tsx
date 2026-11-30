@@ -1,5 +1,9 @@
+import { NavigationScreen } from '@/components/navigation-screen';
+import { PageHeader, ScreenMessage, StatusBadge, Surface } from '@/components/page-elements';
+import { useTheme } from '@/hooks/use-theme';
+import { palette } from '@/constants/palette';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 
 import { assignAdminRequest, createAdminEventId, getAdminDashboard, getAdminRequest, updateAdminRequestStatus } from "@/features/admin/admin-service";
@@ -13,6 +17,8 @@ const nextStatuses: Record<string, string[]> = {
 };
 
 export default function AdminRequestDetailsScreen() {
+  const theme = useTheme();
+  const styles = createStyles(theme);
   const params = useLocalSearchParams<{ id: string }>();
   const requestId = Array.isArray(params.id) ? params.id[0] : params.id;
   const [request, setRequest] = useState<AdminRequest | null>(null);
@@ -82,8 +88,7 @@ export default function AdminRequestDetailsScreen() {
     try {
       setSaving(true);
       await updateAdminRequestStatus(requestId, selectedStatus);
-      setMessage("Request status updated.");
-      await load();
+      await load("Request status updated.");
     } catch (error) {
       console.error(error);
       setMessage("That status transition is not allowed or could not be saved.");
@@ -92,30 +97,31 @@ export default function AdminRequestDetailsScreen() {
     }
   }
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#0D5664" /><Text style={styles.muted}>Loading request...</Text></View>;
-  if (!request) return <View style={styles.center}><Text style={styles.title}>Request unavailable</Text><Text style={styles.muted}>{message || "Request not found."}</Text></View>;
+  if (loading) return <NavigationScreen><ScreenMessage loading>Loading request…</ScreenMessage></NavigationScreen>;
+  if (!request) return <NavigationScreen><PageHeader title="Request unavailable" /><ScreenMessage error>{message || "Request not found."}</ScreenMessage></NavigationScreen>;
 
   return (
     <>
       <Stack.Screen options={{ title: request.id }} />
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <Text style={styles.eyebrow}>REQUEST DETAILS</Text>
-        <Text style={styles.title}>{request.title}</Text>
-        <View style={styles.card}>
+      <NavigationScreen>
+        <PageHeader title={request.title} />
+        <StatusBadge status={request.status} />
+        <Surface>
           <Text style={styles.label}>Request ID</Text><Text style={styles.value}>{request.id}</Text>
           <Text style={styles.label}>Description</Text><Text style={styles.value}>{request.description}</Text>
           <Text style={styles.label}>Category and type</Text><Text style={styles.value}>{request.category} · {request.requestType}</Text>
           <Text style={styles.label}>Submission</Text><Text style={styles.value}>{request.anonymous ? "Anonymous" : "Identified"}</Text>
-          <Text style={styles.label}>Current status</Text><Text style={styles.value}>{request.status}</Text>
           <Text style={styles.label}>Current team</Text><Text style={styles.value}>{dashboard?.teams.find((team) => team.id === request.assignedTeamId)?.name ?? "Unassigned"}</Text>
-        </View>
+        </Surface>
 
-        <Text style={styles.sectionTitle}>Assign or reroute team</Text>
-        <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Assign or reroute team</Text>
+        <Surface>
           {canAssign ? (
             <>
               {dashboard?.teams.map((team) => (
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: selectedTeam === team.id, disabled: saving }}
                   key={team.id}
                   disabled={saving}
                   onPress={() => setSelectedTeam(team.id)}
@@ -127,6 +133,7 @@ export default function AdminRequestDetailsScreen() {
               ))}
               {!dashboard?.teams.length ? <Text style={styles.muted}>No active teams are configured in Firestore.</Text> : null}
               <Pressable
+                accessibilityRole="button"
                 disabled={assignmentDisabled}
                 onPress={() => void saveAssignment()}
                 style={[styles.button, assignmentDisabled && styles.disabled]}
@@ -139,24 +146,36 @@ export default function AdminRequestDetailsScreen() {
           ) : (
             <Text style={styles.muted}>Team reassignment is unavailable for this status.</Text>
           )}
-        </View>
+        </Surface>
 
-        <Text style={styles.sectionTitle}>Update status</Text>
-        <View style={styles.card}>
-          {[request.status, ...(nextStatuses[request.status] ?? [])].map((status) => <Pressable key={status} disabled={saving} onPress={() => setSelectedStatus(status)} style={[styles.option, selectedStatus === status && styles.selected]}><Text style={[styles.optionText, selectedStatus === status && styles.selectedText]}>{status}</Text></Pressable>)}
-          <Pressable disabled={saving || selectedStatus === request.status || !(nextStatuses[request.status] ?? []).includes(selectedStatus)} onPress={() => void saveStatus()} style={[styles.button, (saving || selectedStatus === request.status || !(nextStatuses[request.status] ?? []).includes(selectedStatus)) && styles.disabled]}><Text style={styles.buttonText}>{saving ? "Saving..." : "Save Status"}</Text></Pressable>
-        </View>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Update status</Text>
+        <Surface>
+          {[request.status, ...(nextStatuses[request.status] ?? [])].map((status) => <Pressable key={status} accessibilityRole="button" accessibilityState={{ selected: selectedStatus === status, disabled: saving }} disabled={saving} onPress={() => setSelectedStatus(status)} style={[styles.option, selectedStatus === status && styles.selected]}><Text style={[styles.optionText, selectedStatus === status && styles.selectedText]}>{status}</Text></Pressable>)}
+          <Pressable accessibilityRole="button" disabled={saving || selectedStatus === request.status || !(nextStatuses[request.status] ?? []).includes(selectedStatus)} onPress={() => void saveStatus()} style={[styles.button, (saving || selectedStatus === request.status || !(nextStatuses[request.status] ?? []).includes(selectedStatus)) && styles.disabled]}><Text style={styles.buttonText}>{saving ? "Saving..." : "Save Status"}</Text></Pressable>
+        </Surface>
 
-        <Text style={styles.sectionTitle}>Status history</Text>
-        <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Status history</Text>
+        <Surface>
           {history.length ? history.map((item) => <View key={item.id} style={styles.historyRow}><Text style={styles.optionText}>{item.previousStatus ?? "Created"} → {item.newStatus ?? "Updated"}</Text><Text style={styles.muted}>{item.assignedTeamId ? `Team: ${item.assignedTeamId}` : ""}</Text></View>) : <Text style={styles.muted}>No status events recorded yet.</Text>}
-        </View>
-        {message ? <Text style={styles.feedback}>{message}</Text> : null}
-      </ScrollView>
+        </Surface>
+        {message ? <Text accessibilityLiveRegion="polite" style={styles.feedback}>{message}</Text> : null}
+      </NavigationScreen>
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F4F8F9" }, content: { padding: 20, paddingBottom: 48 }, center: { flex: 1, justifyContent: "center", alignItems: "center", gap: 12 }, eyebrow: { color: "#0D5664", fontSize: 12, fontWeight: "700", letterSpacing: 2 }, title: { color: "#041A29", fontSize: 25, fontWeight: "800", marginTop: 10 }, sectionTitle: { color: "#041A29", fontSize: 19, fontWeight: "700", marginTop: 24, marginBottom: 12 }, card: { backgroundColor: "#fff", padding: 18, borderRadius: 14, gap: 10 }, label: { color: "#64748B", fontSize: 12, fontWeight: "700", marginTop: 8 }, value: { color: "#041A29", fontSize: 15, lineHeight: 22 }, option: { borderWidth: 1, borderColor: "#D5E1E5", borderRadius: 9, padding: 12, gap: 4 }, selected: { borderColor: "#0D5664", backgroundColor: "#EAF2F4" }, optionText: { color: "#041A29", fontWeight: "600" }, selectedText: { color: "#0D5664" }, muted: { color: "#64748B", fontSize: 12 }, button: { backgroundColor: "#0D5664", padding: 14, borderRadius: 10, alignItems: "center", marginTop: 8 }, buttonText: { color: "#fff", fontWeight: "700" }, disabled: { opacity: 0.5 }, historyRow: { paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: "#EAF2F4" }, feedback: { color: "#0D5664", marginTop: 16, fontWeight: "600" },
+const createStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
+  sectionTitle: { color: theme.text, fontSize: 17, fontWeight: '700', marginTop: 6 },
+  label: { color: theme.textSecondary, fontSize: 13, fontWeight: '700' },
+  value: { color: theme.text, fontSize: 15, lineHeight: 22 },
+  option: { borderWidth: 1, borderColor: theme.border, minHeight: 44, borderRadius: 10, padding: 12, gap: 4 },
+  selected: { borderColor: theme.accent, backgroundColor: theme.backgroundSelected },
+  optionText: { color: theme.text, fontWeight: '600' },
+  selectedText: { color: theme.accent },
+  muted: { color: theme.textSecondary, fontSize: 13 },
+  button: { backgroundColor: palette.brand, minHeight: 48, padding: 14, borderRadius: 12, alignItems: 'center' },
+  buttonText: { color: '#FFFFFF', fontWeight: '700' },
+  disabled: { opacity: 0.5 },
+  historyRow: { paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: theme.border },
+  feedback: { color: theme.accent, fontWeight: '600' },
 });

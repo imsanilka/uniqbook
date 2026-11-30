@@ -1,10 +1,11 @@
+import { NavigationScreen } from '@/components/navigation-screen';
+import { PageHeader, ScreenMessage } from '@/components/page-elements';
+import { useTheme } from '@/hooks/use-theme';
 
 import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 
 import {
-  ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -21,6 +22,8 @@ import type {
 } from '@/features/staff/types';
 
 export default function NotificationsScreen() {
+  const theme = useTheme();
+  const styles = createStyles(theme);
   const router = useRouter();
 
   const [notifications, setNotifications] =
@@ -109,24 +112,17 @@ export default function NotificationsScreen() {
   ).length;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.hero}>
-        <Text style={styles.heading}>Notifications</Text>
-        <Text style={styles.label}>
-          {unreadCount} unread notifications
-        </Text>
-      </View>
+    <NavigationScreen>
+      <PageHeader title="Notifications" description={loading ? undefined : unreadCount + ' unread'} />
 
-      {loading && <ActivityIndicator color="#A7E5CC" />}
+      {loading && <ScreenMessage loading>Loading…</ScreenMessage>}
 
       {!!error && (
-        <Text style={styles.error}>{error}</Text>
+        <ScreenMessage error>{error}</ScreenMessage>
       )}
 
       {!loading && !error && notifications.length === 0 && (
-        <Text style={styles.label}>
-          No notifications yet.
-        </Text>
+        <ScreenMessage>No notifications yet.</ScreenMessage>
       )}
 
       {notifications.map((item) => (
@@ -140,6 +136,7 @@ export default function NotificationsScreen() {
 
           {!item.read && (
             <Pressable
+              accessibilityRole="button"
               disabled={busy}
               style={styles.button}
               onPress={() =>
@@ -153,6 +150,7 @@ export default function NotificationsScreen() {
           )}
 
           <Pressable
+            accessibilityRole="button"
             disabled={busy}
             style={styles.button}
             onPress={() =>
@@ -165,59 +163,40 @@ export default function NotificationsScreen() {
           </Pressable>
         </View>
       ))}
-    </ScrollView>
+    </NavigationScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    padding: 20,
-    backgroundColor: '#101010',
-    gap: 16,
-  },
-  hero: {
-    backgroundColor: '#123C35',
-    padding: 24,
-    borderRadius: 24,
-    gap: 10,
-  },
-  heading: {
-    color: '#FFFFFF',
-    fontSize: 30,
-    fontWeight: 'bold',
-  },
+const createStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
   label: {
-    color: '#A7E5CC',
+    color: theme.accent,
     fontSize: 14,
   },
   card: {
-    backgroundColor: '#202020',
-    padding: 20,
+    backgroundColor: theme.backgroundElement,
+    padding: 16,
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.border,
     gap: 12,
   },
   title: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 20,
     fontWeight: 'bold',
   },
   message: {
-    color: '#CCCCCC',
+    color: theme.textSecondary,
     fontSize: 16,
   },
   button: {
-    backgroundColor: '#123C35',
+    backgroundColor: theme.backgroundSelected,
     padding: 15,
     borderRadius: 12,
     alignItems: 'center',
   },
   buttonText: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontWeight: 'bold',
-  },
-  error: {
-    color: '#FF9999',
-    fontSize: 15,
   },
 });

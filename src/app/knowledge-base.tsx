@@ -1,11 +1,13 @@
+import { FormInput } from '@/components/form-input';
+import { NavigationScreen } from '@/components/navigation-screen';
+import { PageHeader, ScreenMessage } from '@/components/page-elements';
+import { useTheme } from '@/hooks/use-theme';
+import { palette } from '@/constants/palette';
 
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -28,6 +30,8 @@ type Question = {
 };
 
 export default function KnowledgeBaseScreen() {
+  const theme = useTheme();
+  const styles = createStyles(theme);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -94,23 +98,12 @@ export default function KnowledgeBaseScreen() {
   });
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Text style={styles.heading}>
-        How can we help you?
-      </Text>
+    <NavigationScreen>
+      <PageHeader title="Knowledge Base" description="Find answers to common campus questions." />
 
-      <Text style={styles.subtitle}>
-        Find answers to common campus questions.
-      </Text>
-
-      <TextInput
-        style={styles.search}
+      <FormInput
+        accessibilityLabel="Search questions"
         placeholder="Search questions..."
-        placeholderTextColor="#999"
         value={search}
         onChangeText={setSearch}
       />
@@ -129,30 +122,17 @@ export default function KnowledgeBaseScreen() {
               category === item && styles.selected,
             ]}
           >
-            <Text style={styles.categoryText}>
+            <Text style={[styles.categoryText, category === item && styles.selectedText]}>
               {item}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {loading && (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator
-            size="large"
-            color="#75c9a7"
-          />
-
-          <Text style={styles.loadingText}>
-            Loading questions...
-          </Text>
-        </View>
-      )}
+      {loading && <ScreenMessage loading>Loading questions…</ScreenMessage>}
 
       {!!error && (
-        <Text style={styles.error}>
-          {error}
-        </Text>
+        <ScreenMessage error>{error}</ScreenMessage>
       )}
 
       {!loading && !error && (
@@ -165,9 +145,7 @@ export default function KnowledgeBaseScreen() {
           </Text>
 
           {filteredQuestions.length === 0 && (
-            <Text style={styles.empty}>
-              No matching questions found.
-            </Text>
+            <ScreenMessage>No matching questions found.</ScreenMessage>
           )}
 
           {filteredQuestions.map((item) => (
@@ -209,78 +187,47 @@ export default function KnowledgeBaseScreen() {
               )}
             </TouchableOpacity>
           ))}
-
-          <Text style={styles.notice}>
-            Published articles from Firebase.
-          </Text>
         </>
       )}
-    </ScrollView>
+    </NavigationScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    padding: 20,
-    backgroundColor: '#101010',
-  },
-
-  heading: {
-    color: '#ffffff',
-    fontSize: 28,
-    fontWeight: 'bold',
-    marginBottom: 8,
-  },
-
-  subtitle: {
-    color: '#aaaaaa',
-    fontSize: 15,
-    marginBottom: 22,
-  },
-
-  search: {
-    backgroundColor: '#202020',
-    borderColor: '#444444',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 15,
-    color: '#ffffff',
-    fontSize: 16,
-    marginBottom: 20,
-  },
+const createStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
 
   categories: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 20,
   },
 
   category: {
-    backgroundColor: '#292929',
-    padding: 12,
+    backgroundColor: theme.backgroundSelected,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
     borderRadius: 8,
   },
 
+  selectedText: { color: '#FFFFFF' },
   selected: {
-    backgroundColor: '#087f5b',
+    backgroundColor: palette.brand,
   },
 
   categoryText: {
-    color: '#ffffff',
+    color: theme.text,
   },
 
   count: {
-    color: '#aaaaaa',
-    marginBottom: 15,
+    color: theme.textSecondary,
   },
 
   card: {
-    backgroundColor: '#202020',
+    backgroundColor: theme.backgroundElement,
     padding: 18,
-    borderRadius: 12,
-    marginBottom: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.border,
   },
 
   cardHeader: {
@@ -293,58 +240,31 @@ const styles = StyleSheet.create({
   },
 
   question: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 16,
     fontWeight: 'bold',
   },
 
   tag: {
-    color: '#75c9a7',
+    color: theme.accent,
     fontSize: 13,
     marginTop: 8,
   },
 
   arrow: {
-    color: '#ffffff',
+    color: theme.text,
     fontSize: 24,
     marginLeft: 10,
   },
 
   answer: {
-    color: '#cccccc',
+    color: theme.textSecondary,
     fontSize: 15,
     lineHeight: 23,
     marginTop: 15,
     borderTopWidth: 1,
-    borderTopColor: '#444444',
+    borderTopColor: theme.border,
     paddingTop: 15,
   },
 
-  empty: {
-    color: '#aaaaaa',
-    textAlign: 'center',
-    marginTop: 20,
-  },
-
-  loadingContainer: {
-    alignItems: 'center',
-    marginTop: 30,
-  },
-
-  loadingText: {
-    color: '#aaaaaa',
-    marginTop: 12,
-  },
-
-  error: {
-    color: '#ff6b6b',
-    textAlign: 'center',
-    marginTop: 20,
-  },
-
-  notice: {
-    color: '#aaaaaa',
-    fontSize: 12,
-    marginTop: 15,
-  },
 });
