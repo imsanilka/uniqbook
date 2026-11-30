@@ -101,12 +101,18 @@ export const getAdminDashboard = onCall(async (call) => {
   const categoryCounts = Object.fromEntries(
     CATEGORIES.map((category, index) => [category, categorySnapshots[index].data().count])
   );
+  const groupSnapshot = await db.collection("issueGroups").orderBy("requestCount", "desc").limit(10).get();
 
   return {
     totalRequests: totalSnapshot.data().count,
     statuses: statusCounts,
     categories: categoryCounts,
     teams: teamCounts,
+    issueGroups: groupSnapshot.docs.map((group) => ({
+      id: group.id,
+      category: group.get("category") as string,
+      requestCount: group.get("requestCount") as number,
+    })),
   };
 });
 

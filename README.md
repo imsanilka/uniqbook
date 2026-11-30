@@ -12,6 +12,8 @@ React Native, Expo, TypeScript, Expo Router, and Firebase Authentication. Cloud 
 
 ## Run locally
 
+For the coursework demo with synthetic accounts, local Firebase Emulators, and dry-run email, follow the [local demo guide](docs/PART6-LOCAL-SETUP.md).
+
 ```bash
 git clone https://github.com/imsanilka/uniqbook.git
 cd uniqbook

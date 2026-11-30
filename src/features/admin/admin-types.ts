@@ -25,6 +25,7 @@ export interface AdminDashboardData {
   statuses: Record<RequestStatus, number>;
   categories: Record<RequestCategory, number>;
   teams: AdminTeam[];
+  issueGroups: { id: string; category: RequestCategory; requestCount: number }[];
 }
 
 export interface AdminRequestHistory {

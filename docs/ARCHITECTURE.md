@@ -60,11 +60,12 @@ The Firebase JS SDK stores the session in AsyncStorage on native and Firebase's 
 |---|---|
 | profiles/{uid} | Display name, server-managed role, team membership |
 | teams/{teamId} | Name, active status and department or club type |
-| categories/{categoryId} | Label, active status and destination team |
-| requests/{requestId} | Title, description, request type, category, assigned team, status, anonymous flag, timestamps and optional similar-group ID |
+| categories/{categoryId} | `label` (exact request category), `active` (boolean), `destinationTeamId` (team document ID) |
+| requests/{requestId} | Title, description, request type, category, assigned team, status, anonymous flag, timestamps and optional `similarGroupId` |
 | requestOwners/{requestId} | Owner UID. Available to trusted backend code for ownership checks, the student's request list and notification delivery. |
 | requests/{requestId}/replies/{replyId} | Author label, reply body and timestamp |
-| issueGroups/{groupId} | Assigned team, category, representative request, summary and approximate duplicate count |
+| issueGroups/{groupId} | `category`, exact historical member `requestCount`, `createdAt` and `updatedAt` |
+| issueGroupingState/{categoryLabel} | `updatedAt`, a transaction guard updated by each submission in the category |
 | articles/{articleId} | FAQ or verified article, publishing status and approved publisher |
 | clubs/{clubId} and events/{eventId} | Club information, announcement or event details and publishing status |
 | users/{uid}/notifications/{id} | Request ID, message, created time and read time |
@@ -74,15 +75,33 @@ The Firebase JS SDK stores the session in AsyncStorage on native and Firebase's 
 
 1. A signed-in student enters a title, description and type. The app shows a suggested category. The student can choose another category and flag the request as anonymous.
 2. A callable function validates the request and derives its destination from the selected category. Requests without an identifiable destination enter an admin triage queue.
-3. The backend compares normalized text against recent open requests in the same destination and category. A similar match suggests a group. Staff can review and correct matches. Every student retains an individual request, history and notifications.
+3. The backend compares normalized text against recent open requests in the same category and destination. A close match links the new request to a group. Every student retains an individual request, history and notifications.
 4. A student can view their own request. An authorized staff or club officer can open the assigned queue and post a response. An admin can reroute requests and review aggregate counts.
 5. The backend applies the permitted status transition and records the reply and in-app notification together. Important status changes are queued for email. Use a stable notification identifier to avoid creating duplicate outbox records on retries.
 
 The normal lifecycle is Submitted, Assigned, In Progress and Resolved. Automatic routing may take an accepted request directly to Assigned. Store verified routing and role decisions on the server.
 
+On submission, the backend looks up the validated category label in `categories`. Exactly one document must match, its `active` must be `true`, and its `destinationTeamId` must point to an existing team with `active: true`. Missing or invalid configuration, inactive documents, and duplicate labels leave the request Submitted with a null assignment for admin triage. Duplicate labels are ambiguous even when one document is inactive. Configuration changes apply to new submissions.
+
+The submission transaction reads the category and team before creating the request and its private ownership record. An automatic assignment also creates a system assignment event, a student notification and an email outbox entry in that transaction. The assignment event uses the stable ID `auto-routing` within the request. See [Part 6 local setup](PART6-LOCAL-SETUP.md) for example configuration and emulator verification.
+
 Administrators can assign a Submitted request to an active team, moving it to Assigned. They can reassign Assigned and In Progress requests to active teams while preserving the current status. Resolved requests cannot be reassigned. Team access follows the updated assignment, and student ownership stays with the same request.
 
 The assignment callable checks admin access and records the previous and new status and team in the same transaction as the request update, student notification and email outbox entry. Retrying the same action with the same event ID returns the original result without duplicating those records.
+
+## Similar-request grouping
+
+The backend combines the title and description within the submission length limits, applies Unicode NFKC normalization and lowercases the result. It extracts unique letter and number tokens, retaining combining marks within words. The Jaccard score is the number of shared tokens divided by the number of unique tokens across both requests. An empty union scores zero.
+
+A score of **0.65 or higher** qualifies. In the synthetic tests, two LMS upload reports with different wording share 6 of 8 tokens (0.75). A short mention of an LMS course file scores 4 of 7 (about 0.57), and an unrelated printer jam scores zero. The threshold separates these examples and has only been evaluated with synthetic data.
+
+The indexed query retrieves the newest 30 requests in the selected category with status Submitted, Assigned, or In Progress. Only candidates with the same current team assignment qualify, including two unassigned requests. The highest score wins. Ties use query order, newest first and then descending document ID. A resolved request cannot anchor a new match. A group can still receive new members through an open member after other members resolve.
+
+The submission transaction reads the category guard and candidates before any writes. It then updates the guard, creates a group and links both requests, or increments the existing group's count and links only the new request. Concurrent same-category submissions contend on the guard so Firestore retries with a fresh candidate search. Each request has at most one group. The count includes resolved members and stays fixed during resolution and reassignment. Assignment remains a property of each request.
+
+Firestore's default deny rule keeps both grouping collections server-only. Groups store no ticket text, representative request IDs, or ownership fields. The admin dashboard callable checks the admin role and returns only the group ID, category and count for up to 10 groups, largest first. Student and staff responses omit group membership, and their existing ownership and team checks still govern individual requests.
+
+Token overlap can miss paraphrases and can group different issues that share many tokens. The bounded window can miss older matches, and matching against an open member can gradually broaden a group. Same-category submissions share a transaction guard, so bursts can cause retries. This implementation has no backfill, group merging, or manual member editing.
 
 ## Access decisions
 
@@ -90,7 +109,7 @@ The assignment callable checks admin access and records the previous and new sta
 - `listMyRequests` and `getMyRequest` derive the UID from Firebase Authentication and return request display fields. `requestOwners/{requestId}.ownerUid` takes precedence over any UID on a request. A matching `userId` authorizes a legacy non-anonymous request when its ownership record is absent. The detail callable returns the same unavailable result for missing and inaccessible requests. Request and ownership documents are server-only.
 - Keep the identity record separate from the ticket. Return a staff-safe view for anonymous tickets and keep ownership fields out of analytics, reply payloads and work queues. The form should tell students to keep identifying details out of anonymous report text.
 - Restrict knowledge publishing to authorized roles and scope club publishing to the matching club. Permit users to read and mark only their own notifications.
-- Start with deterministic keyword routing and token-based similarity. Describe these accurately in the report. Measure suggestions against prepared examples before choosing a similarity threshold.
+- The form can suggest a category from keywords. Routing uses the student's validated final selection.
 - Use test accounts and synthetic content for demos. Validate the required flow once in a real Firebase cloud project and once on a physical device or emulator.
 
 ## First integration test
