@@ -1,13 +1,16 @@
-
 import type { Href } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
+import { useContext } from 'react';
 
 import {
   NavigationCard,
   NavigationScreen,
 } from '@/components/navigation-screen';
+
 import { ThemedText } from '@/components/themed-text';
 import { SignOutButton } from '@/features/auth/sign-out-button';
+
+import { RouteAccessContext } from './_layout';
 
 const destinations = [
   {
@@ -42,12 +45,14 @@ const destinations = [
 }[];
 
 export default function HomeScreen() {
+  const { isAdmin, isStaff } = useContext(RouteAccessContext);
+
   return (
     <NavigationScreen home>
       <View style={styles.hero}>
         <View style={styles.heroBadge}>
           <Text style={styles.heroBadgeText}>
-            STUDENT PORTAL
+            {isStaff ? 'STAFF PORTAL' : 'STUDENT PORTAL'}
           </Text>
         </View>
 
@@ -79,12 +84,28 @@ export default function HomeScreen() {
         </ThemedText>
       </View>
 
+      {isStaff && (
+        <NavigationCard
+          href="/staff-queue"
+          title="Staff Queue"
+          description="Manage assigned department requests."
+        />
+      )}
+
       {destinations.map((destination) => (
         <NavigationCard
           key={destination.href}
           {...destination}
         />
       ))}
+
+      {isAdmin ? (
+        <NavigationCard
+          href="/admin"
+          title="Admin Dashboard"
+          description="Manage requests, teams and service analytics."
+        />
+      ) : null}
 
       <View style={styles.accountSection}>
         <SignOutButton />
