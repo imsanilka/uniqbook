@@ -27,10 +27,10 @@ export function getAdminRequest(requestId: string) {
   return call<{ requestId: string }, { request: AdminRequest; history: AdminRequestHistory[] }>("getAdminRequest", { requestId });
 }
 
-export function assignAdminRequest(requestId: string, teamId: string) {
+export function assignAdminRequest(requestId: string, teamId: string, eventId: string) {
   return call<{ requestId: string; teamId: string; eventId: string }, { success: boolean }>(
     "assignAdminRequest",
-    { requestId, teamId, eventId: createAdminEventId() }
+    { requestId, teamId, eventId }
   );
 }
 

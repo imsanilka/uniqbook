@@ -177,7 +177,7 @@ export const assignAdminRequest = onCall(async (call) => {
   const profileRef = db.collection("profiles").doc(admin.uid);
   const eventRef = requestRef.collection("statusEvents").doc(eventId);
 
-  await db.runTransaction(async (transaction) => {
+  const status = await db.runTransaction(async (transaction) => {
     const [profile, team, request, owner, existingEvent] = await Promise.all([
       transaction.get(profileRef),
       transaction.get(teamRef),
@@ -187,15 +187,28 @@ export const assignAdminRequest = onCall(async (call) => {
     ]);
 
     if (profile.data()?.role !== "admin") throw new HttpsError("permission-denied", "Administrator access required.");
-    if (!team.exists || team.data()?.active !== true) throw new HttpsError("failed-precondition", "Selected team is not active.");
     if (!request.exists) throw new HttpsError("not-found", "Request not found.");
-    if (existingEvent.exists) return;
+    if (existingEvent.exists) {
+      const event = existingEvent.data();
+      if (
+        event?.action !== "assignment" ||
+        event.actorId !== admin.uid ||
+        event.assignedTeamId !== teamId ||
+        (event.newStatus !== "Assigned" && event.newStatus !== "In Progress")
+      ) {
+        throw new HttpsError("already-exists", "Event ID is already in use.");
+      }
+      return event.newStatus;
+    }
+    if (!team.exists || team.data()?.active !== true) throw new HttpsError("failed-precondition", "Selected team is not active.");
 
     const data = request.data() ?? {};
-    const previousStatus = typeof data.status === "string" ? data.status : "Submitted";
-    if (previousStatus !== "Submitted" && previousStatus !== "Assigned") {
-      throw new HttpsError("failed-precondition", "Only submitted or assigned requests can be assigned or rerouted.");
+    const previousStatus = typeof data.status === "string" ? data.status : null;
+    const currentStatus = previousStatus ?? "Submitted";
+    if (currentStatus !== "Submitted" && currentStatus !== "Assigned" && currentStatus !== "In Progress") {
+      throw new HttpsError("failed-precondition", "Only submitted, assigned, or in-progress requests can be assigned or rerouted.");
     }
+    const newStatus = currentStatus === "Submitted" ? "Assigned" : currentStatus;
     const ownerUid = requireOwnerUid(owner.data(), data);
     if (!owner.exists) {
       transaction.create(ownerRef, { ownerUid, createdAt: FieldValue.serverTimestamp() });
@@ -204,7 +217,7 @@ export const assignAdminRequest = onCall(async (call) => {
 
     transaction.update(requestRef, {
       assignedTeamId: teamId,
-      status: "Assigned",
+      status: newStatus,
       updatedAt: FieldValue.serverTimestamp(),
     });
     transaction.create(eventRef, {
@@ -212,7 +225,7 @@ export const assignAdminRequest = onCall(async (call) => {
       actorRole: "admin",
       action: "assignment",
       previousStatus,
-      newStatus: "Assigned",
+      newStatus,
       previousTeamId,
       assignedTeamId: teamId,
       createdAt: FieldValue.serverTimestamp(),
@@ -221,16 +234,19 @@ export const assignAdminRequest = onCall(async (call) => {
     const noticeRef = db.collection("users").doc(ownerUid).collection("notifications").doc(notificationId(requestId, eventId));
     transaction.create(noticeRef, {
       requestId,
-      title: "Request Assigned",
-      message: "Your request has been assigned to a support team.",
+      title: currentStatus === "Submitted" ? "Request Assigned" : "Request Reassigned",
+      message: currentStatus === "Submitted"
+        ? "Your request has been assigned to a support team."
+        : "Your request has been reassigned to a support team.",
       type: "status",
       createdAt: FieldValue.serverTimestamp(),
       readAt: null,
     });
-    queueStatusEmail(transaction, { requestId, ownerUid, eventId, status: "Assigned" });
+    queueStatusEmail(transaction, { requestId, ownerUid, eventId, status: newStatus });
+    return newStatus;
   });
 
-  return { success: true, requestId, teamId, status: "Assigned", eventId };
+  return { success: true, requestId, teamId, status, eventId };
 });
 
 export const updateAdminRequestStatus = onCall(async (call) => {

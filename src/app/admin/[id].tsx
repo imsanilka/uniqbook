@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 
-import { assignAdminRequest, getAdminDashboard, getAdminRequest, updateAdminRequestStatus } from "@/features/admin/admin-service";
+import { assignAdminRequest, createAdminEventId, getAdminDashboard, getAdminRequest, updateAdminRequestStatus } from "@/features/admin/admin-service";
 import type { AdminDashboardData, AdminRequest, AdminRequestHistory } from "@/features/admin/admin-types";
 
 const nextStatuses: Record<string, string[]> = {
@@ -23,12 +23,15 @@ export default function AdminRequestDetailsScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const assignmentAttempt = useRef<{ requestId: string; teamId: string; eventId: string } | null>(null);
+  const canAssign = request?.status === "Submitted" || request?.status === "Assigned" || request?.status === "In Progress";
+  const assignmentDisabled = saving || !canAssign || !dashboard?.teams.some((team) => team.id === selectedTeam);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (successMessage = "") => {
     if (!requestId) return;
     try {
       const [result, summary] = await Promise.all([getAdminRequest(requestId), getAdminDashboard()]);
-      setMessage("");
+      setMessage(successMessage);
       setRequest(result.request);
       setHistory(result.history);
       setDashboard(summary);
@@ -54,12 +57,18 @@ export default function AdminRequestDetailsScreen() {
   }, [load]);
 
   async function saveAssignment() {
-    if (!requestId || !selectedTeam || saving) return;
+    if (!requestId || assignmentDisabled) return;
+    const previousAttempt = assignmentAttempt.current;
+    const attempt = previousAttempt && previousAttempt.requestId === requestId && previousAttempt.teamId === selectedTeam
+      ? previousAttempt
+      : { requestId, teamId: selectedTeam, eventId: createAdminEventId() };
+    assignmentAttempt.current = attempt;
+
     try {
       setSaving(true);
-      await assignAdminRequest(requestId, selectedTeam);
-      setMessage("Team assignment saved.");
-      await load();
+      await assignAdminRequest(attempt.requestId, attempt.teamId, attempt.eventId);
+      assignmentAttempt.current = null;
+      await load("Team assignment saved.");
     } catch (error) {
       console.error(error);
       setMessage("Unable to assign this request. Check the team and current request status.");
@@ -103,9 +112,33 @@ export default function AdminRequestDetailsScreen() {
 
         <Text style={styles.sectionTitle}>Assign or reroute team</Text>
         <View style={styles.card}>
-          {dashboard?.teams.map((team) => <Pressable key={team.id} disabled={saving} onPress={() => setSelectedTeam(team.id)} style={[styles.option, selectedTeam === team.id && styles.selected]}><Text style={[styles.optionText, selectedTeam === team.id && styles.selectedText]}>{team.name}</Text><Text style={styles.muted}>{team.requestCount} requests</Text></Pressable>)}
-          {!dashboard?.teams.length ? <Text style={styles.muted}>No active teams are configured in Firestore.</Text> : null}
-          <Pressable disabled={saving || !selectedTeam || request.status === "In Progress" || request.status === "Resolved"} onPress={() => void saveAssignment()} style={[styles.button, (saving || !selectedTeam || request.status === "In Progress" || request.status === "Resolved") && styles.disabled]}><Text style={styles.buttonText}>{saving ? "Saving..." : "Save Assignment"}</Text></Pressable>
+          {canAssign ? (
+            <>
+              {dashboard?.teams.map((team) => (
+                <Pressable
+                  key={team.id}
+                  disabled={saving}
+                  onPress={() => setSelectedTeam(team.id)}
+                  style={[styles.option, selectedTeam === team.id && styles.selected]}
+                >
+                  <Text style={[styles.optionText, selectedTeam === team.id && styles.selectedText]}>{team.name}</Text>
+                  <Text style={styles.muted}>{team.requestCount} requests</Text>
+                </Pressable>
+              ))}
+              {!dashboard?.teams.length ? <Text style={styles.muted}>No active teams are configured in Firestore.</Text> : null}
+              <Pressable
+                disabled={assignmentDisabled}
+                onPress={() => void saveAssignment()}
+                style={[styles.button, assignmentDisabled && styles.disabled]}
+              >
+                <Text style={styles.buttonText}>
+                  {saving ? "Saving..." : request.status === "Submitted" ? "Assign Team" : "Reassign Team"}
+                </Text>
+              </Pressable>
+            </>
+          ) : (
+            <Text style={styles.muted}>Team reassignment is unavailable for this status.</Text>
+          )}
         </View>
 
         <Text style={styles.sectionTitle}>Update status</Text>

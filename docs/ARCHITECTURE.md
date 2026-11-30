@@ -80,6 +80,10 @@ The Firebase JS SDK stores the session in AsyncStorage on native and Firebase's 
 
 The normal lifecycle is Submitted, Assigned, In Progress and Resolved. Automatic routing may take an accepted request directly to Assigned. Store verified routing and role decisions on the server.
 
+Administrators can assign a Submitted request to an active team, moving it to Assigned. They can reassign Assigned and In Progress requests to active teams while preserving the current status. Resolved requests cannot be reassigned. Team access follows the updated assignment, and student ownership stays with the same request.
+
+The assignment callable checks admin access and records the previous and new status and team in the same transaction as the request update, student notification and email outbox entry. Retrying the same action with the same event ID returns the original result without duplicating those records.
+
 ## Access decisions
 
 - Route guards handle mobile navigation. The backend checks actual role, ownership and assigned team for every protected call.
