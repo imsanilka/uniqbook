@@ -1,11 +1,5 @@
-import { useLocalSearchParams } from 'expo-router';
-import {
-  doc,
-  onSnapshot,
-  type Timestamp,
-} from 'firebase/firestore';
-
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import {
   StyleSheet,
@@ -19,19 +13,13 @@ import {
 
 import { ThemedText } from '@/components/themed-text';
 import { useAuthSession } from '@/features/auth/session';
+import {
+  getMyRequest,
+  isStudentRequestUnavailable,
+  type StudentRequest,
+} from '@/features/requests/student-request-api';
 import { StudentReplies } from '@/features/staff/student-replies';
 import type { RequestStatus } from '@/features/staff/types';
-import { getFirebaseDb } from '@/lib/firebase';
-
-type RequestDetails = {
-  title: string;
-  description: string;
-  category: string;
-  requestType?: string;
-  status: RequestStatus;
-  userId: string;
-  createdAt?: Timestamp | null;
-};
 
 const stages: RequestStatus[] = [
   'Submitted',
@@ -40,10 +28,10 @@ const stages: RequestStatus[] = [
   'Resolved',
 ];
 
-function formatDate(timestamp?: Timestamp | null) {
-  if (!timestamp) return 'Date unavailable';
+function formatDate(timestamp: number | null) {
+  if (timestamp === null) return 'Date unavailable';
 
-  return timestamp.toDate().toLocaleString('en-GB', {
+  return new Date(timestamp).toLocaleString('en-GB', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -65,7 +53,7 @@ export default function RequestDetailsScreen() {
   const [result, setResult] = useState<{
     id: string;
     userId: string;
-    request: RequestDetails | null;
+    request: StudentRequest | null;
     error: string;
   } | null>(null);
 
@@ -82,65 +70,28 @@ export default function RequestDetailsScreen() {
 
   const currentStage = request ? stages.indexOf(request.status) : -1;
 
-  useEffect(() => {
-    if (!id || !userId) return;
+  useFocusEffect(
+    useCallback(() => {
+      if (!id || !userId) return;
 
-    const requestRef = doc(
-      getFirebaseDb(),
-      'requests',
-      id
-    );
+      let active = true;
+      void getMyRequest(id).then(
+        (request) => {
+          if (active) setResult({ id, userId, request, error: '' });
+        },
+        (failure: unknown) => {
+          if (active) {
+            const error = isStudentRequestUnavailable(failure)
+              ? 'Request unavailable.'
+              : 'Unable to load request details.';
+            setResult({ id, userId, request: null, error });
+          }
+        },
+      );
 
-    const unsubscribe = onSnapshot(
-      requestRef,
-
-      (snapshot) => {
-        if (!snapshot.exists()) {
-          setResult({
-            id,
-            userId,
-            request: null,
-            error: 'Request not found.',
-          });
-
-          return;
-        }
-
-        const data = snapshot.data() as RequestDetails;
-
-        if (data.userId !== userId) {
-          setResult({
-            id,
-            userId,
-            request: null,
-            error: 'You cannot access this request.',
-          });
-
-          return;
-        }
-
-        setResult({
-          id,
-          userId,
-          request: data,
-          error: '',
-        });
-      },
-
-      (err) => {
-        console.error(err);
-
-        setResult({
-          id,
-          userId,
-          request: null,
-          error: 'Unable to load request details.',
-        });
-      }
-    );
-
-    return unsubscribe;
-  }, [id, userId]);
+      return () => { active = false; };
+    }, [id, userId]),
+  );
 
   return (
     <NavigationScreen>
@@ -166,7 +117,7 @@ export default function RequestDetailsScreen() {
       ) : error || !request ? (
 
         <ThemedText>
-          {error || 'Request not found.'}
+          {error || 'Request unavailable.'}
         </ThemedText>
 
       ) : (

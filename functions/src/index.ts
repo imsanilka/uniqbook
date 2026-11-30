@@ -9,7 +9,7 @@ export { getStaffReplyHistory } from "./staff-history";
 export { getStudentNotifications, markStudentNotificationRead } from "./notifications";
 export { getStudentReplyHistory } from "./student-replies";
 
-export { submitStudentRequest } from "./student-requests";
+export { getMyRequest, listMyRequests, submitStudentRequest } from "./student-requests";
 export {
   verifyAdminRole,
   getAdminDashboard,

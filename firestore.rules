@@ -10,11 +10,9 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    // Student request records are created by the authenticated callable only.
-    // Anonymous requests intentionally omit userId and are readable only by trusted server code.
+    // Request callables enforce access using the server-only ownership records.
     match /requests/{requestId} {
-      allow create, update, delete: if false;
-      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow read, write: if false;
 
       match /replies/{replyId} {
         allow read, write: if false;

@@ -1,13 +1,5 @@
-
-import {
-  collection,
-  onSnapshot,
-  query,
-  where,
-  type Timestamp,
-} from 'firebase/firestore';
-
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import {
   NavigationCard,
@@ -16,25 +8,14 @@ import {
 
 import { ThemedText } from '@/components/themed-text';
 import { useAuthSession } from '@/features/auth/session';
-import type { RequestStatus } from '@/features/staff/types';
-import { getFirebaseDb } from '@/lib/firebase';
+import { listMyRequests, type StudentRequest } from '@/features/requests/student-request-api';
 
-type StudentRequest = {
-  id: string;
-  title: string;
-  description: string;
-  category: string;
-  requestType?: string;
-  status: RequestStatus;
-  createdAt?: Timestamp | null;
-};
-
-function formatDate(timestamp?: Timestamp | null) {
-  if (!timestamp) {
+function formatDate(timestamp: number | null) {
+  if (timestamp === null) {
     return 'Date unavailable';
   }
 
-  return timestamp.toDate().toLocaleString('en-GB', {
+  return new Date(timestamp).toLocaleString('en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -66,50 +47,25 @@ export default function MyRequestsScreen() {
 
   const error = currentResult?.error ?? '';
 
-  useEffect(() => {
-    if (!userId) return;
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
 
-    const requestsQuery = query(
-      collection(getFirebaseDb(), 'requests'),
-      where('userId', '==', userId)
-    );
+      let active = true;
+      void listMyRequests().then(
+        (items) => {
+          if (active) setResult({ userId, items, error: '' });
+        },
+        () => {
+          if (active) {
+            setResult({ userId, items: [], error: 'Unable to load requests. Please try again.' });
+          }
+        },
+      );
 
-    const unsubscribe = onSnapshot(
-      requestsQuery,
-
-      (snapshot) => {
-        const data = snapshot.docs.map((document) => ({
-          ...document.data(),
-          id: document.id,
-        })) as StudentRequest[];
-
-        data.sort((a, b) => {
-          const first = a.createdAt?.toMillis() ?? 0;
-          const second = b.createdAt?.toMillis() ?? 0;
-
-          return second - first;
-        });
-
-        setResult({
-          userId,
-          items: data,
-          error: '',
-        });
-      },
-
-      (err) => {
-        console.error(err);
-
-        setResult({
-          userId,
-          items: [],
-          error: 'Unable to load requests. Please try again.',
-        });
-      }
-    );
-
-    return unsubscribe;
-  }, [userId]);
+      return () => { active = false; };
+    }, [userId]),
+  );
 
   return (
     <NavigationScreen>

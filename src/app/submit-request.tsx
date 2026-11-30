@@ -277,7 +277,7 @@ export default function SubmitRequestScreen() {
 
         {isAnonymous && (
           <Text style={styles.warning}>
-            Anonymous reports will not appear in My Requests.
+            You can track this report in My Requests.
           </Text>
         )}
 
