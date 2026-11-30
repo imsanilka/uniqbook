@@ -1,0 +1,13 @@
+
+node_modules/
+lib/
+functions/
+.env
+.env.*
+*.local
+*.log
+coverage/
+
+.secret.local
+
+.env.local
